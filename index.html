@@ -1126,8 +1126,8 @@
       </div>
       <div class="admin-menu-card" id="menuCardReporteDeuda" onclick="abrirModuloAdmin('reporte_deuda')" style="background: white; border: 1px solid var(--border-color); border-radius: 12px; padding: 2rem 1.5rem; cursor: pointer; box-shadow: 0 4px 12px rgba(0,0,0,0.05); display: none; flex-direction: column; align-items: center; gap: 1rem;">
         <i class="fa-solid fa-sack-dollar" style="font-size: 2.5rem; color: var(--accent-color);"></i>
-        <h3 style="font-size: 1.1rem; color: var(--primary-color);">Reporte de Deuda</h3>
-        <span style="font-size: 0.8rem; color: var(--text-muted);">Deuda por vendedor y por zona, imprimir y Excel</span>
+        <h3 id="menuTituloReporteDeuda" style="font-size: 1.1rem; color: var(--primary-color);">Reporte de Deuda</h3>
+        <span id="menuSubReporteDeuda" style="font-size: 0.8rem; color: var(--text-muted);">Deuda por vendedor y por zona, imprimir y Excel</span>
       </div>
       <div class="admin-menu-card" id="menuCardPagosVendedor" onclick="abrirModuloAdmin('pagos_vendedor')" style="background: white; border: 1px solid var(--border-color); border-radius: 12px; padding: 2rem 1.5rem; cursor: pointer; box-shadow: 0 4px 12px rgba(0,0,0,0.05); display: none; flex-direction: column; align-items: center; gap: 1rem;">
         <i class="fa-solid fa-chart-column" style="font-size: 2.5rem; color: var(--accent-color);"></i>
@@ -1550,7 +1550,7 @@
       <!-- MÓDULO: REPORTE DE DEUDA POR VENDEDOR Y ZONA -->
       <div id="modulo-reporte-deuda" style="display: none;" class="admin-finance-card">
         <div class="admin-finance-header">
-          <i class="fa-solid fa-sack-dollar"></i> <span>Reporte de Deuda por Vendedor y Zona</span>
+          <i class="fa-solid fa-sack-dollar"></i> <span id="rd-titulo">Reporte de Deuda por Vendedor y Zona</span>
         </div>
         <div class="admin-section-box">
           <div class="rd-toolbar">
@@ -1563,11 +1563,15 @@
               <label class="rd-lab" id="rd-filtro-label">Vendedor</label>
               <select id="rd-filtro" onchange="rdAlCambiarFiltro()"></select>
             </div>
+            <div>
+              <label class="rd-lab">Buscar cliente</label>
+              <input type="text" id="rd-buscar" oninput="rdBuscar(this.value)" autocomplete="off" placeholder="Nombre, RIF o cédula" />
+            </div>
             <button type="button" onclick="rdExpandir(true)">Expandir todo</button>
             <button type="button" onclick="rdExpandir(false)">Contraer todo</button>
-            <button type="button" class="principal" onclick="rdImprimir()"><i class="fa-solid fa-print"></i> Imprimir</button>
-            <button type="button" class="excel" onclick="rdExportarExcel()"><i class="fa-solid fa-file-excel"></i> Excel</button>
-            <button type="button" onclick="rdIniciar()"><i class="fa-solid fa-rotate"></i> Actualizar</button>
+            <button type="button" id="rd-btn-imprimir" class="principal" onclick="rdImprimir()"><i class="fa-solid fa-print"></i> Imprimir</button>
+            <button type="button" id="rd-btn-excel" class="excel" onclick="rdExportarExcel()"><i class="fa-solid fa-file-excel"></i> Excel</button>
+            <button type="button" onclick="rdIniciar(true)"><i class="fa-solid fa-rotate"></i> Actualizar</button>
           </div>
           <div id="rd-cob-controles" class="rd-toolbar" style="display: none; margin-top: 0.6rem;">
             <div>
@@ -1594,7 +1598,7 @@
               </select>
             </div>
           </div>
-          <label style="display:flex; align-items:center; gap:6px; font-size:0.78rem; color:var(--text-muted); margin-top:0.6rem; cursor:pointer;">
+          <label id="rd-lbl-salto" style="display:flex; align-items:center; gap:6px; font-size:0.78rem; color:var(--text-muted); margin-top:0.6rem; cursor:pointer;">
             <input type="checkbox" id="rd-salto" checked style="width:auto; margin:0;"> Al imprimir, cada vendedor/zona empieza en una página nueva
           </label>
           <div id="rd-estado" style="margin-top:0.6rem; font-size:0.85rem; font-weight:700; color:var(--text-muted);"></div>
@@ -2732,6 +2736,9 @@
     }
 
     function mostrarTarjetasMenu(modulos) {
+      const tRd = document.getElementById("menuTituloReporteDeuda"), sRd = document.getElementById("menuSubReporteDeuda");
+      if (tRd) tRd.textContent = esVendedorRestringido() ? "Mi Cartera de Clientes" : "Reporte de Deuda";
+      if (sRd) sRd.textContent = esVendedorRestringido() ? "Deudas y fechas de vencimiento de mis clientes" : "Deuda por vendedor y por zona, imprimir y Excel";
       [["ordenes", "menuCardOrdenes"], ["pagos", "menuCardPagos"], ["estado_cuenta", "menuCardEstadoCuenta"], ["reporte_deuda", "menuCardReporteDeuda"], ["pagos_vendedor", "menuCardPagosVendedor"], ["usuarios", "menuCardUsuarios"], ["directorio", "menuCardDirectorio"]].forEach(([modulo, id]) => {
         const el = document.getElementById(id);
         if (el) el.style.display = modulos.includes(modulo) ? "flex" : "none";
@@ -5222,6 +5229,119 @@
       });
     }
 
+    /* ===== Historial de órdenes (historial_ordenes + detalle_historial_ordenes) =====
+       - Se guarda DESPUÉS de enviar la orden; si falla, queda en una cola local y se reintenta.
+       - Solo escribe; no modifica deudas, pagos ni clientes. */
+    const COLA_ORDENES_KEY = "rami_ordenes_pendientes";
+    const COLA_ORDENES_FALLIDAS_KEY = "rami_ordenes_fallidas";
+    const COLA_ORDENES_MAX = 100;
+    const COLA_ORDENES_INTENTOS = 5;
+    let colaOrdenesProcesando = false;
+
+    function leerListaLocal(clave) {
+      try {
+        const v = JSON.parse(localStorage.getItem(clave) || "[]");
+        return Array.isArray(v) ? v : [];
+      } catch (e) { return []; }
+    }
+    function escribirListaLocal(clave, lista) {
+      try { localStorage.setItem(clave, JSON.stringify(lista)); } catch (e) { console.warn("No se pudo guardar la cola local:", e); }
+    }
+
+    function armarOrdenHistorial(carrito, datos) {
+      const detalle = Object.values(carrito || {}).map(item => {
+        const p = item.product || {};
+        const precio = Number(p.precio || 0);
+        const porCaja = Number(extraerUnidadesPorCaja(p.referencia)) || 1;
+        const esCaja = item.mode === "CAJA";
+        const subtotal = esCaja ? item.qty * (precio * porCaja) : item.qty * precio;
+        return {
+          codigo_producto: String(p.codigo == null ? "" : p.codigo),
+          nombre_producto: p.nombre || "",
+          modelo: p.modelo || null,
+          referencia: p.referencia || null,
+          modo: item.mode,
+          cantidad: Number(item.qty),
+          unidades_por_caja: porCaja,
+          precio_unitario: precio,
+          subtotal: Number(subtotal.toFixed(2))
+        };
+      });
+      return {
+        cab: {
+          vendedor: datos.vendedor,
+          cliente: datos.cliente,
+          rif_cedula: datos.rif_cedula,
+          sector: datos.sector,
+          total: Number(Number(datos.total || 0).toFixed(2))
+        },
+        detalle: detalle,
+        idCab: null,
+        intentos: 0
+      };
+    }
+
+    async function guardarOrdenEnBase(orden) {
+      let idCab = orden.idCab || null;
+      if (!idCab) {
+        const { data, error } = await _supabase.from("historial_ordenes").insert([orden.cab]).select("id").single();
+        if (error) throw error;
+        idCab = data.id;
+        orden.idCab = idCab;
+      }
+      if (orden.detalle && orden.detalle.length) {
+        const filas = orden.detalle.map(f => Object.assign({}, f, { orden_id: idCab }));
+        const { error: errDet } = await _supabase.from("detalle_historial_ordenes").insert(filas);
+        if (errDet) throw errDet;
+      }
+      return idCab;
+    }
+
+    function registrarOrdenEnHistorial(orden) {
+      // Primero a la cola local (así no se pierde aunque se cierre la pestaña), luego se intenta guardar
+      const cola = leerListaLocal(COLA_ORDENES_KEY);
+      cola.push(orden);
+      while (cola.length > COLA_ORDENES_MAX) cola.shift();
+      escribirListaLocal(COLA_ORDENES_KEY, cola);
+      procesarColaOrdenes();
+    }
+
+    async function procesarColaOrdenes() {
+      if (colaOrdenesProcesando) return;
+      if (!leerListaLocal(COLA_ORDENES_KEY).length) return;
+      colaOrdenesProcesando = true;
+      try {
+        const cola = leerListaLocal(COLA_ORDENES_KEY);
+        while (cola.length) {
+          const orden = cola[0];
+          try {
+            await guardarOrdenEnBase(orden);
+            cola.shift();
+          } catch (e) {
+            console.warn("Orden pendiente de guardar en el historial:", e && e.message ? e.message : e);
+            orden.intentos = (orden.intentos || 0) + 1;
+            if (orden.intentos >= COLA_ORDENES_INTENTOS) {
+              const fallidas = leerListaLocal(COLA_ORDENES_FALLIDAS_KEY);
+              fallidas.push(Object.assign({}, orden, { error: String(e && e.message ? e.message : e) }));
+              while (fallidas.length > 20) fallidas.shift();
+              escribirListaLocal(COLA_ORDENES_FALLIDAS_KEY, fallidas);
+              cola.shift();
+              escribirListaLocal(COLA_ORDENES_KEY, cola);
+              continue;
+            }
+            escribirListaLocal(COLA_ORDENES_KEY, cola);
+            return;
+          }
+          escribirListaLocal(COLA_ORDENES_KEY, cola);
+        }
+      } finally {
+        colaOrdenesProcesando = false;
+      }
+    }
+
+    window.addEventListener("online", () => { procesarColaOrdenes(); });
+    setTimeout(() => { procesarColaOrdenes(); }, 8000);
+
     function normalizarReferencia(ref) {
       const limpia = (ref || "").toString().toLowerCase().replace(/[^a-z0-9]/g, "");
       const sinCeros = limpia.replace(/^0+/, "");
@@ -5879,6 +5999,28 @@
       .rd-tabs button{border-radius:0;background:#fff}
       .rd-tabs button.activo{background:#1e293b;color:#fff}
       .rd-grupo>summary:hover{background:#e2e8f0}
+      .rd-toolbar input{padding:.45rem .6rem;border:1px solid #cbd5e1;border-radius:8px;font-size:.88rem;background:#fff;min-width:210px}
+      @media (max-width:700px){
+        .rd-toolbar>div{flex:1 1 100%}
+        .rd-toolbar select,.rd-toolbar input{min-width:0;width:100%}
+        .rd-tabs{width:100%}.rd-tabs button{flex:1;padding:.65rem .4rem}
+        .rd-resumen{grid-template-columns:1fr 1fr}
+        .rd-toolbar button{padding:.65rem 1rem}
+        .rd-tabla.rd-det thead{display:none}
+        .rd-tabla.rd-det,.rd-tabla.rd-det tbody{display:block;width:100%}
+        .rd-tabla.rd-det tr{display:block;border:1px solid #e2e8f0;border-radius:10px;margin:.5rem .6rem;padding:.45rem .7rem;background:#fff}
+        .rd-tabla.rd-det tr.rd-cli{background:#f1f5f9;border-color:#94a3b8}
+        .rd-tabla.rd-det tr.rd-sec{border:none;background:transparent;padding:0;margin:.7rem .6rem 0}
+        .rd-tabla.rd-det td{display:flex;justify-content:space-between;align-items:baseline;gap:.8rem;border:none;padding:3px 0;text-align:right}
+        .rd-tabla.rd-det td::before{content:attr(data-l);font-weight:700;font-size:.7rem;text-transform:uppercase;color:#64748b;text-align:left;flex:0 0 auto}
+        .rd-tabla.rd-det td[data-l="#"]{display:none}
+        .rd-tabla.rd-det td[colspan]{display:block;text-align:left}
+        .rd-tabla.rd-det td[colspan]::before{content:none}
+        .rd-tabla.rd-det tr.rd-cli td{background:transparent;border-top:none}
+        .rd-tabla.rd-det tr.rd-cli td.num{text-align:left;margin-top:2px}
+        .rd-tabla.rd-det tr.rd-sec td{background:transparent;padding:0}
+        .rd-tabla.rd-det td.num{white-space:normal}
+      }
     `;
     const RD_CSS_IMPRESION = `
       @page{size:A4;margin:12mm}
@@ -5901,6 +6043,31 @@
     let rdFacturasPorCliente = null;    // null = todavía no cargadas
     let rdCobEstado = "";
     let rdCobOrden = "deuda";
+    let rdBusqueda = "";
+    let rdBuscarTimer = null;
+    let rdUltimaCarga = 0;              // momento de la última carga (para no repetir consultas)
+    let rdUsuarioCarga = "";
+    let rdVendedorInicializado = false;
+    const RD_CACHE_MS = 10 * 60 * 1000; // los vendedores reutilizan los datos por 10 minutos (botón Actualizar fuerza la recarga)
+
+    // Un vendedor (sin "Pagos completo") solo ve SUS clientes, igual que el Estado de Cuenta
+    function rdEsVendedor() { return esVendedorRestringido(); }
+
+    function rdAplicarModoVendedor() {
+      const v = rdEsVendedor();
+      const ocultar = (id) => { const e = document.getElementById(id); if (e) e.style.display = v ? "none" : ""; };
+      ["rd-tab-vendedor", "rd-btn-imprimir", "rd-btn-excel", "rd-lbl-salto"].forEach(ocultar);
+      const ag = document.getElementById("rd-cob-agrupar");
+      if (ag && ag.parentElement) ag.parentElement.style.display = v ? "none" : "";
+      const t = document.getElementById("rd-titulo");
+      if (t) t.textContent = v ? "Mi Cartera de Clientes: deudas y vencimientos" : "Reporte de Deuda por Vendedor y Zona";
+    }
+
+    function rdBuscar(v) {
+      rdBusqueda = v || "";
+      clearTimeout(rdBuscarTimer);
+      rdBuscarTimer = setTimeout(rdRender, 250);
+    }
 
     function rdInyectarCss() {
       if (document.getElementById("rd-estilos")) return;
@@ -5960,21 +6127,28 @@
     }
 
     async function rdCargarDatos() {
+      const soloMios = rdEsVendedor();
+      const patronMio = soloMios ? String(currentUser.usuario || "").trim().replace(/[\\%_]/g, "\\$&") : "";
       let todos = [];
       for (let desde = 0; ; desde += 1000) {
-        const { data, error } = await _supabase
+        let q = _supabase
           .from("clientes")
-          .select("rif_cedula, nombre, sector, vendedor_email, deuda_actual")
-          .order("rif_cedula")
-          .range(desde, desde + 999);
+          .select("rif_cedula, nombre, sector, vendedor_email, deuda_actual");
+        if (soloMios) q = q.ilike("vendedor_email", patronMio);
+        const { data, error } = await q.order("rif_cedula").range(desde, desde + 999);
         if (error) throw error;
         todos = todos.concat(data || []);
         if (!data || data.length < 1000) break;
       }
+      if (soloMios) todos = todos.filter(c => mismoUsuario(c.vendedor_email, currentUser.usuario));
 
       const nombres = {};
-      const { data: us } = await _supabase.from("usuarios").select("usuario, nombre_completo");
-      (us || []).forEach(u => { nombres[(u.usuario || "").trim()] = u.nombre_completo || u.usuario; });
+      if (soloMios) {
+        nombres[String(currentUser.usuario || "").trim()] = currentUser.nombre_completo || currentUser.usuario;
+      } else {
+        const { data: us } = await _supabase.from("usuarios").select("usuario, nombre_completo");
+        (us || []).forEach(u => { nombres[(u.usuario || "").trim()] = u.nombre_completo || u.usuario; });
+      }
 
       rdClientes = todos.map(c => {
         const clave = (c.vendedor_email || "").trim();
@@ -5983,14 +6157,21 @@
           nombre: c.nombre || "(sin nombre)",
           zona: (c.sector || "").trim() || "Sin zona",
           vendKey: clave || "(sin vendedor)",
-          vendNombre: clave ? (nombres[clave] || clave) : "Sin vendedor",
+          vendNombre: soloMios ? (currentUser.nombre_completo || currentUser.usuario) : (clave ? (nombres[clave] || clave) : "Sin vendedor"),
           deuda: Math.round(parseFloat(c.deuda_actual || 0) * 100) / 100
         };
       });
     }
 
     function rdListaFiltrada() {
-      return rdClientes.filter(c => !rdFiltro || (rdVista === "vendedor" ? c.vendKey : c.zona) === rdFiltro);
+      const q = rdBusqueda.trim().toLowerCase();
+      const qCod = q.replace(/[^a-z0-9]/g, "");
+      return rdClientes.filter(c => {
+        if (rdFiltro && (rdVista === "vendedor" ? c.vendKey : c.zona) !== rdFiltro) return false;
+        if (!q) return true;
+        if ((c.nombre || "").toLowerCase().includes(q) || (c.rif || "").toLowerCase().includes(q)) return true;
+        return qCod && (c.rif || "").replace(/[^a-z0-9]/gi, "").toLowerCase().includes(qCod);
+      });
     }
 
     function rdLlenarFiltro() {
@@ -6026,7 +6207,7 @@
     function rdGrupoHtml(g, vista, abierto) {
       const r = g.res;
       let sub = "";
-      if (vista === "zona") {
+      if (vista === "zona" && !rdEsVendedor()) {
         const vs = rdAgruparPor(g.lista, "vendedor");
         sub = `<div class="rd-mini"><div class="rd-scroll"><table class="rd-tabla"><thead><tr><th>Vendedor en esta zona</th><th class="num">Clientes</th><th class="num">Con deuda</th><th class="num">En cero</th><th class="num">A favor</th><th class="num">Deuda total</th><th class="num">Saldo a favor</th></tr></thead><tbody>${rdFilasResumenHtml(vs)}</tbody></table></div></div>`;
       }
@@ -6038,14 +6219,14 @@
         if (e !== previo) { filas += `<tr class="rd-sec"><td colspan="6">${titulos[e]} (${cuenta[e]})</td></tr>`; previo = e; }
         n++;
         const s = rdFilaSaldo(c);
-        filas += `<tr><td>${n}</td><td>${escapeHtml(c.nombre)}</td><td>${escapeHtml(c.rif)}</td><td>${escapeHtml(vista === "vendedor" ? c.zona : c.vendNombre)}</td><td class="${s.cls}">${s.etiqueta}</td><td class="num ${s.cls}">${s.texto}</td></tr>`;
+        filas += `<tr><td data-l="#">${n}</td><td data-l="Cliente">${escapeHtml(c.nombre)}</td><td data-l="RIF / Cédula">${escapeHtml(c.rif)}</td><td data-l="${vista === "vendedor" ? "Zona" : "Vendedor"}">${escapeHtml(vista === "vendedor" ? c.zona : c.vendNombre)}</td><td data-l="Estado" class="${s.cls}">${s.etiqueta}</td><td data-l="Saldo ($)" class="num ${s.cls}">${s.texto}</td></tr>`;
       });
       const chips = `<span class="rd-chip deuda">Deuda total: ${rdMoneda(r.deudaTotal)}</span>`
         + `<span class="rd-chip deuda">${r.nDeuda} con deuda</span>`
         + `<span class="rd-chip cero">${r.nCero} en cero</span>`
         + `<span class="rd-chip favor">${r.nFavor} a favor${r.nFavor ? " (" + rdMoneda(r.favorTotal) + ")" : ""}</span>`
         + `<span class="rd-chip">${r.total} clientes</span>`;
-      return `<details class="rd-grupo"${abierto ? " open" : ""}><summary><span class="rd-tit">${escapeHtml(g.nombre)}</span>${chips}</summary>${sub}<div class="rd-scroll"><table class="rd-tabla"><thead><tr><th>#</th><th>Cliente</th><th>RIF / Cédula</th><th>${vista === "vendedor" ? "Zona" : "Vendedor"}</th><th>Estado</th><th class="num">Saldo ($)</th></tr></thead><tbody>${filas}</tbody></table></div></details>`;
+      return `<details class="rd-grupo"${abierto ? " open" : ""}><summary><span class="rd-tit">${escapeHtml(g.nombre)}</span>${chips}</summary>${sub}<div class="rd-scroll"><table class="rd-tabla rd-det"><thead><tr><th>#</th><th>Cliente</th><th>RIF / Cédula</th><th>${vista === "vendedor" ? "Zona" : "Vendedor"}</th><th>Estado</th><th class="num">Saldo ($)</th></tr></thead><tbody>${filas}</tbody></table></div></details>`;
     }
 
     function rdContenidoHtml(lista, grupos, abrirTodo) {
@@ -6079,23 +6260,43 @@
       cont.innerHTML = rdContenidoHtml(lista, grupos, grupos.length === 1);
     }
 
-    async function rdIniciar() {
+    async function rdIniciar(forzar) {
       if (!tienePermiso(currentUser, "reporte_deuda")) return;
       rdInyectarCss();
+      rdAplicarModoVendedor();
       const el = document.getElementById("modulo-reporte-deuda");
       if (el) el.style.display = "block";
       const est = document.getElementById("rd-estado");
-      est.style.color = "var(--text-muted)";
-      est.textContent = "Cargando clientes...";
-      try {
-        await rdCargarDatos();
-      } catch (e) {
-        est.style.color = "#dc2626";
-        est.textContent = "No se pudo cargar el reporte: " + (e.message || e);
-        return;
+      const vendedor = rdEsVendedor();
+      // Los vendedores reutilizan los datos recién cargados (menos consultas); "Actualizar" los vuelve a leer
+      const reutilizar = vendedor && forzar !== true && rdClientes.length > 0
+        && rdUsuarioCarga === currentUser.usuario && (Date.now() - rdUltimaCarga) < RD_CACHE_MS;
+      if (!reutilizar) {
+        est.style.color = "var(--text-muted)";
+        est.textContent = "Cargando clientes...";
+        try {
+          await rdCargarDatos();
+        } catch (e) {
+          est.style.color = "#dc2626";
+          est.textContent = "No se pudo cargar el reporte: " + (e.message || e);
+          return;
+        }
+        rdUltimaCarga = Date.now();
+        rdUsuarioCarga = currentUser.usuario || "";
+        rdFacturasPorCliente = null;   // las facturas se vuelven a leer al abrir la cobranza
       }
       est.textContent = "";
-      rdFacturasPorCliente = null;   // las facturas se vuelven a leer al abrir la cobranza
+      rdBusqueda = "";
+      const campoBuscar = document.getElementById("rd-buscar");
+      if (campoBuscar) campoBuscar.value = "";
+      if (vendedor && !rdVendedorInicializado) {
+        // Primera vez: el vendedor abre directamente la cobranza de sus clientes, agrupada por zona
+        rdVendedorInicializado = true;
+        rdVista = "zona";
+        rdFiltro = "";
+        rdModo = "cobranza";
+        rdActualizarControles();
+      }
       rdRender();
     }
 
@@ -6109,6 +6310,7 @@
     }
 
     function rdCambiarVista(v) {
+      if (rdEsVendedor() && v === "vendedor") return;
       rdModo = "deuda";
       rdVista = v;
       rdFiltro = "";
@@ -6125,7 +6327,7 @@
 
     function rdCobCambiar() {
       const agrupar = document.getElementById("rd-cob-agrupar").value;
-      if (agrupar !== rdVista) { rdVista = agrupar; rdFiltro = ""; }
+      if (!rdEsVendedor() && agrupar !== rdVista) { rdVista = agrupar; rdFiltro = ""; }
       rdCobEstado = document.getElementById("rd-cob-estado").value;
       rdCobOrden = document.getElementById("rd-cob-orden").value;
       rdRender();
@@ -6314,13 +6516,13 @@
         filas += `<tr class="rd-cli"><td colspan="4">${escapeHtml(c.nombre)} · ${escapeHtml(c.rif)} · ${escapeHtml(extra)}</td><td colspan="2" class="num rd-d">${der}</td></tr>`;
         it.facs.forEach(f => {
           const e = cobEtiquetaEstado(f.est);
-          filas += `<tr><td>${escapeHtml(f.doc)}</td><td>${cobFmt(f.emision)}${f.aprox ? " (aprox.)" : ""}</td><td>${cobFmt(f.vence)}</td><td class="num">${rdMoneda(f.monto)}</td><td class="num">${rdMoneda(f.pendiente)}</td><td class="${e.cls}">${e.texto}</td></tr>`;
+          filas += `<tr><td data-l="Factura">${escapeHtml(f.doc)}</td><td data-l="Emisión">${cobFmt(f.emision)}${f.aprox ? " (aprox.)" : ""}</td><td data-l="Vence">${cobFmt(f.vence)}</td><td data-l="Monto factura" class="num">${rdMoneda(f.monto)}</td><td data-l="Pendiente" class="num">${rdMoneda(f.pendiente)}</td><td data-l="Estado" class="${e.cls}">${e.texto}</td></tr>`;
         });
         if (it.sinFactura > 0) {
-          filas += `<tr><td colspan="4" class="rd-c">Saldo anterior sin factura</td><td class="num">${rdMoneda(it.sinFactura)}</td><td class="rd-c">Sin fecha</td></tr>`;
+          filas += `<tr><td colspan="4" class="rd-c">Saldo anterior sin factura</td><td data-l="Pendiente" class="num">${rdMoneda(it.sinFactura)}</td><td data-l="Estado" class="rd-c">Sin fecha</td></tr>`;
         }
       });
-      return `<details class="rd-grupo"${abierto ? " open" : ""}><summary><span class="rd-tit">${escapeHtml(g.nombre)}</span>${chips}</summary><div class="rd-scroll"><table class="rd-tabla"><thead><tr><th>Factura</th><th>Emisión</th><th>Vence</th><th class="num">Monto factura</th><th class="num">Pendiente</th><th>Estado</th></tr></thead><tbody>${filas}</tbody></table></div></details>`;
+      return `<details class="rd-grupo"${abierto ? " open" : ""}><summary><span class="rd-tit">${escapeHtml(g.nombre)}</span>${chips}</summary><div class="rd-scroll"><table class="rd-tabla rd-det"><thead><tr><th>Factura</th><th>Emisión</th><th>Vence</th><th class="num">Monto factura</th><th class="num">Pendiente</th><th>Estado</th></tr></thead><tbody>${filas}</tbody></table></div></details>`;
     }
 
     function rdCobContenidoHtml(grupos, abrirTodo) {
@@ -6371,6 +6573,7 @@
     }
 
     function rdImprimirCobranza() {
+      if (rdEsVendedor()) return;   // los vendedores no imprimen ni exportan
       if (rdFacturasPorCliente === null) return;
       const grupos = rdCobAgrupar(rdConstruirCobranza());
       if (!grupos.length) { alert("No hay facturas pendientes para imprimir con estos filtros."); return; }
@@ -6394,6 +6597,7 @@
     }
 
     function rdExportarExcelCobranza() {
+      if (rdEsVendedor()) return;   // los vendedores no imprimen ni exportan
       if (typeof XLSX === "undefined") { alert("La librería de Excel no está cargada. Verifique su conexión a internet."); return; }
       if (rdFacturasPorCliente === null) return;
       const grupos = rdCobAgrupar(rdConstruirCobranza());
@@ -6443,6 +6647,7 @@
     }
 
     function rdImprimir() {
+      if (rdEsVendedor()) return;   // los vendedores no imprimen ni exportan
       if (rdModo === "cobranza") { rdImprimirCobranza(); return; }
       if (!rdClientes.length) return;
       const lista = rdListaFiltrada();
@@ -6463,6 +6668,7 @@
     }
 
     function rdExportarExcel() {
+      if (rdEsVendedor()) return;   // los vendedores no imprimen ni exportan
       if (rdModo === "cobranza") { rdExportarExcelCobranza(); return; }
       if (typeof XLSX === "undefined") { alert("La librería de Excel no está cargada. Verifique su conexión a internet."); return; }
       if (!rdClientes.length) return;
@@ -7964,6 +8170,19 @@
 
       const whatsappUrl = `https://wa.me/?text=${encodeURIComponent(message)}`;
       window.open(whatsappUrl, "_blank");
+
+      // Historial de órdenes: se guarda en segundo plano y NUNCA interrumpe el envío de la orden
+      try {
+        registrarOrdenEnHistorial(armarOrdenHistorial(cart, {
+          vendedor: currentUser ? currentUser.usuario : vendedor,
+          cliente: cliente,
+          rif_cedula: rifCedula,
+          sector: sector,
+          total: totalGeneralPedido
+        }));
+      } catch (errHistorial) {
+        console.warn("No se pudo preparar el historial de la orden:", errHistorial);
+      }
 
       cart = {};
       limpiarOrdenDeLocalStorage();
