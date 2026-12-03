@@ -1443,6 +1443,7 @@
                 <option value="FALTANTE">Faltante de despacho (resta)</option>
                 <option value="DEVOLUCION">Devolución de producto (resta)</option>
                 <option value="AUMENTO">Aumento / cargo adicional (suma)</option>
+                <option value="FACTURA_MANUAL">Factura manual (suma)</option>
                 <option value="DESCUENTO">Descuento (resta)</option>
               </select>
             </div>
@@ -1456,13 +1457,18 @@
                 <option value="">Seleccione primero un cliente</option>
               </select>
               <input type="text" id="ajuste-factura" placeholder="Ej: 00012345" style="display: none; margin-top: 0.4rem;" />
+              <input type="text" id="ajuste-factura-auto" value="Automático al aprobar" readonly style="display: none; background: #e2e8f0; font-weight: 600;" />
+            </div>
+            <div class="admin-input-group" id="ajuste-fecha-grupo" style="display: none;">
+              <label>Fecha de emisión *</label>
+              <input type="date" id="ajuste-fecha-emision" />
             </div>
             <div class="admin-input-group">
               <label>Monto ($) *</label>
               <input type="text" inputmode="decimal" class="input-monto" autocomplete="off" id="ajuste-monto" placeholder="Ej: 15,00" />
             </div>
             <div class="admin-input-group" style="grid-column: span 2;">
-              <label>Descripción (productos, cantidades, observaciones)</label>
+              <label id="ajuste-descripcion-label">Descripción (productos, cantidades, observaciones)</label>
               <input type="text" id="ajuste-descripcion" placeholder="Ej: 2 cajas de aceite agotadas al despachar" />
             </div>
             <div>
@@ -5670,6 +5676,7 @@
       FALTANTE:   { etiqueta: "Faltante de despacho", suma: false, motivos: ["Producto agotado", "Otro"] },
       DEVOLUCION: { etiqueta: "Devolución", suma: false, motivos: ["Error de despacho", "El cliente no desea el producto", "Producto en mal estado", "Otro"] },
       AUMENTO:    { etiqueta: "Aumento / cargo", suma: true, motivos: ["Cargo adicional", "Corrección de factura", "Otro"] },
+      FACTURA_MANUAL: { etiqueta: "Factura manual", suma: true, motivos: ["Factura hecha a mano", "Factura no aparece en Premium", "Otro"] },
       DESCUENTO:  { etiqueta: "Descuento", suma: false, motivos: ["Pronto Pago"] }
     };
 
@@ -5678,6 +5685,59 @@
       const select = document.getElementById("ajuste-motivo");
       if (!select || !AJUSTE_TIPOS[tipo]) return;
       select.innerHTML = AJUSTE_TIPOS[tipo].motivos.map(m => `<option value="${m}">${m}</option>`).join("");
+      actualizarCamposAjuste(tipo);
+    }
+
+    // Factura manual: el número lo asigna el sistema al aprobar y se pide la fecha de emisión.
+    // Los demás tipos de ajuste se ven igual que siempre.
+    function actualizarCamposAjuste(tipo) {
+      const esFM = tipo === "FACTURA_MANUAL";
+      const sel = document.getElementById("ajuste-factura-select");
+      const inp = document.getElementById("ajuste-factura");
+      const auto = document.getElementById("ajuste-factura-auto");
+      const grupoFecha = document.getElementById("ajuste-fecha-grupo");
+      const fecha = document.getElementById("ajuste-fecha-emision");
+      const lblDesc = document.getElementById("ajuste-descripcion-label");
+      const inpDesc = document.getElementById("ajuste-descripcion");
+
+      if (sel) sel.style.display = esFM ? "none" : "";
+      if (auto) auto.style.display = esFM ? "" : "none";
+      if (grupoFecha) grupoFecha.style.display = esFM ? "" : "none";
+      if (esFM && fecha && !fecha.value) fecha.value = new Date().toLocaleDateString("en-CA");
+      if (lblDesc) lblDesc.textContent = esFM ? "Descripción * (productos y cantidades de la factura)" : "Descripción (productos, cantidades, observaciones)";
+      if (inpDesc) inpDesc.placeholder = esFM ? "Ej: 10 bultos de mortadela DR 900 y 5 de 400" : "Ej: 2 cajas de aceite agotadas al despachar";
+      if (esFM) { if (inp) inp.style.display = "none"; }
+      else if (typeof alElegirFacturaAjuste === "function") alElegirFacturaAjuste();
+    }
+
+    // Aviso (no bloqueo) si el cliente ya tiene una factura por el mismo monto y la misma fecha de emisión
+    async function buscarFacturaIgualAjuste(rif, monto, fecha, incluirPendientes) {
+      const items = [];
+      const { data: hist, error: errHist } = await _supabase
+        .from("historial_cuentas")
+        .select("referencia_doc")
+        .eq("rif_cedula", rif)
+        .eq("tipo_movimiento", "FACTURA")
+        .eq("monto", monto)
+        .eq("fecha_emision", fecha)
+        .limit(5);
+      if (errHist) return { error: errHist, items: [] };
+      (hist || []).forEach(f => items.push("la factura " + (f.referencia_doc || "S/N")));
+
+      if (incluirPendientes) {
+        const { data: pend, error: errPend } = await _supabase
+          .from("ajustes_cuenta")
+          .select("id")
+          .eq("rif_cedula", rif)
+          .eq("tipo", "FACTURA_MANUAL")
+          .eq("estado", "pendiente")
+          .eq("monto", monto)
+          .eq("fecha_emision", fecha)
+          .limit(5);
+        if (errPend) return { error: errPend, items };
+        (pend || []).forEach(() => items.push("una factura manual pendiente de aprobar"));
+      }
+      return { error: null, items };
     }
 
     let ajusteFacturasRif = null;
@@ -5757,15 +5817,40 @@
 
       const tipo = document.getElementById("ajuste-tipo").value;
       const motivo = document.getElementById("ajuste-motivo").value;
-      const factura = document.getElementById("ajuste-factura").value.trim();
+      const esFM = tipo === "FACTURA_MANUAL";
+      const factura = esFM ? "" : document.getElementById("ajuste-factura").value.trim();
+      const fechaEmision = esFM ? document.getElementById("ajuste-fecha-emision").value : "";
       const descripcion = document.getElementById("ajuste-descripcion").value.trim();
       const monto = parseNumeroVE(document.getElementById("ajuste-monto").value);
 
       if (!AJUSTE_TIPOS[tipo]) { setStatus("Seleccione el tipo de ajuste.", "#dc2626"); return; }
       if (!motivo) { setStatus("Seleccione el motivo.", "#dc2626"); return; }
       if (!(monto > 0)) { setStatus("Ingrese un monto mayor a cero.", "#dc2626"); return; }
+      if (esFM) {
+        if (!fechaEmision) { setStatus("Indique la fecha de emisión de la factura.", "#dc2626"); return; }
+        if (fechaEmision > new Date().toLocaleDateString("en-CA")) { setStatus("La fecha de emisión no puede ser futura.", "#dc2626"); return; }
+        if (!descripcion) { setStatus("Describa los productos y cantidades de la factura.", "#dc2626"); return; }
+      }
 
       btn.disabled = true;
+
+      if (esFM) {
+        setStatus("Revisando si ya existe una factura igual...", "var(--text-muted)");
+        const igual = await buscarFacturaIgualAjuste(cliente.rif_cedula, monto, fechaEmision, true);
+        const fechaDMA = fechaEmision.split("-").reverse().join("/");
+        let continuar = true;
+        if (igual.error) {
+          continuar = confirm("No se pudo comprobar si este cliente ya tiene una factura igual.\n\n¿Registrar de todos modos?");
+        } else if (igual.items.length) {
+          continuar = confirm("Este cliente ya tiene " + igual.items.join(" y ") + " por el mismo monto ($" + fmtVE(monto) + ") y la misma fecha (" + fechaDMA + ").\n\n¿Registrar esta factura de todos modos?");
+        }
+        if (!continuar) {
+          btn.disabled = false;
+          setStatus("Registro cancelado.", "#dc2626");
+          return;
+        }
+      }
+
       setStatus("Registrando ajuste...", "var(--text-muted)");
 
       const { error } = await _supabase.from("ajustes_cuenta").insert([{
@@ -5774,6 +5859,7 @@
         tipo: tipo,
         motivo: motivo,
         numero_factura: factura || null,
+        ...(esFM ? { fecha_emision: fechaEmision } : {}),
         descripcion: descripcion || null,
         monto: monto,
         estado: "pendiente",
@@ -5826,6 +5912,12 @@
       const montoColor = (a) => (AJUSTE_TIPOS[a.tipo] && AJUSTE_TIPOS[a.tipo].suma) ? "#dc2626" : "#16a34a";
       const tipoTxt = (a) => AJUSTE_TIPOS[a.tipo] ? AJUSTE_TIPOS[a.tipo].etiqueta : a.tipo;
       const fechaTxt = (a) => new Date(a.created_at).toLocaleDateString();
+      const facturaTxt = (a) => {
+        if (a.tipo !== "FACTURA_MANUAL") return escapeHtml(a.numero_factura || "-");
+        const num = a.numero_factura ? escapeHtml(a.numero_factura) : (a.estado === "pendiente" ? "Automático" : "-");
+        const emi = a.fecha_emision ? `<br><span style="font-size:0.75rem; color:var(--text-muted);">Emisión: ${escapeHtml(String(a.fecha_emision).split("-").reverse().join("/"))}</span>` : "";
+        return num + emi;
+      };
 
       const puedeAprobar = puedeAprobarPagos();
       const pendientes = resPend.data || [];
@@ -5839,7 +5931,7 @@
             <td>${escapeHtml(a.rif_cedula)}</td>
             <td>${escapeHtml(tipoTxt(a))}</td>
             <td>${escapeHtml(a.motivo)}${a.descripcion ? `<br><span style="font-size:0.75rem; color:var(--text-muted);">${escapeHtml(a.descripcion)}</span>` : ""}</td>
-            <td>${escapeHtml(a.numero_factura || "-")}</td>
+            <td>${facturaTxt(a)}</td>
             <td style="text-align: right; font-weight: bold; color: ${montoColor(a)};">${montoTxt(a)}</td>
             <td>${escapeHtml(a.solicitado_por)}</td>
             <td style="text-align: center; white-space: nowrap;">
@@ -5871,7 +5963,7 @@
             <td><strong>${escapeHtml(a.nombre_cliente)}</strong><br><span style="font-size:0.75rem; color:var(--text-muted);">${escapeHtml(a.rif_cedula)}</span></td>
             <td>${escapeHtml(tipoTxt(a))}</td>
             <td>${escapeHtml(a.motivo)}${a.descripcion ? `<br><span style="font-size:0.75rem; color:var(--text-muted);">${escapeHtml(a.descripcion)}</span>` : ""}</td>
-            <td>${escapeHtml(a.numero_factura || "-")}</td>
+            <td>${facturaTxt(a)}</td>
             <td style="text-align: right; font-weight: bold; color: ${montoColor(a)};">${montoTxt(a)}</td>
             <td>${estadoBadge(a.estado)}</td>
             <td>${escapeHtml(a.solicitado_por)}</td>
@@ -5887,6 +5979,25 @@
         return;
       }
       if (!confirm(`¿Está seguro de marcar este ajuste como ${nuevoEstado.toUpperCase()}?`)) return;
+
+      // Factura manual: avisar al aprobar si el cliente ya tiene una factura igual (mismo monto y fecha)
+      if (nuevoEstado === "aprobado") {
+        const { data: previo } = await _supabase
+          .from("ajustes_cuenta").select("tipo, rif_cedula, monto, fecha_emision, estado").eq("id", id).limit(1);
+        const p = previo && previo[0];
+        if (p && p.tipo === "FACTURA_MANUAL" && p.estado === "pendiente" && p.fecha_emision) {
+          const montoP = parseFloat(p.monto);
+          const igual = await buscarFacturaIgualAjuste(p.rif_cedula, montoP, p.fecha_emision, false);
+          const fechaDMA = String(p.fecha_emision).split("-").reverse().join("/");
+          let continuar = true;
+          if (igual.error) {
+            continuar = confirm("No se pudo comprobar si este cliente ya tiene una factura igual.\n\n¿Aprobar de todos modos?");
+          } else if (igual.items.length) {
+            continuar = confirm("Este cliente ya tiene " + igual.items.join(" y ") + " por el mismo monto ($" + fmtVE(montoP) + ") y la misma fecha (" + fechaDMA + ").\n\n¿Aprobar esta factura de todos modos?");
+          }
+          if (!continuar) return;
+        }
+      }
 
       const { data: reclamado, error: errReclamo } = await _supabase
         .from("ajustes_cuenta")
@@ -5927,19 +6038,43 @@
         const nuevoSaldo = parseFloat((suma ? deudaPrev + monto : deudaPrev - monto).toFixed(2));
 
         const detalle = [a.motivo, a.descripcion].filter(Boolean).join(" - ");
+
+        // Factura manual: el número lo asigna el sistema ahora (así una solicitud rechazada no gasta número)
+        const esFM = a.tipo === "FACTURA_MANUAL";
+        let numeroDoc = a.numero_factura || "S/F";
+        if (esFM) {
+          if (!a.fecha_emision) {
+            await revertir("La factura manual no tiene fecha de emisión.");
+            return;
+          }
+          const { data: numAuto, error: errNum } = await _supabase.rpc("siguiente_factura_manual");
+          if (errNum || !numAuto) {
+            await revertir("No se pudo asignar el número de factura automático" + (errNum ? ": " + errNum.message : "."));
+            return;
+          }
+          numeroDoc = String(numAuto);
+        }
+
         const { error: errHist } = await _supabase.from("historial_cuentas").insert([{
           rif_cedula: a.rif_cedula,
-          tipo_movimiento: a.tipo,
+          tipo_movimiento: esFM ? "FACTURA" : a.tipo,
           monto: monto,
           signo: suma ? "+" : "-",
           saldo_resultante: nuevoSaldo,
-          referencia_doc: a.numero_factura || "S/F",
+          referencia_doc: numeroDoc,
+          ...(esFM ? { fecha_emision: a.fecha_emision } : {}),
           observacion: detalle + " (aprobado por " + currentUser.usuario + ")",
           creado_por: currentUser.usuario
         }]);
         if (errHist) {
           await revertir("No se pudo guardar el movimiento en el historial: " + errHist.message);
           return;
+        }
+
+        // Dejar el número asignado en el registro del ajuste (solo informativo)
+        if (esFM) {
+          const { error: errGuardarNum } = await _supabase.from("ajustes_cuenta").update({ numero_factura: numeroDoc }).eq("id", id);
+          if (errGuardarNum) console.error("No se pudo guardar el número de factura en el ajuste:", errGuardarNum);
         }
 
         const { error: errDeuda } = await _supabase
