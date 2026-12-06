@@ -5279,6 +5279,9 @@
           cliente: datos.cliente,
           rif_cedula: datos.rif_cedula,
           sector: datos.sector,
+          telefono: datos.telefono ? String(datos.telefono) : null,
+          direccion: datos.direccion ? String(datos.direccion) : null,
+          nota: datos.nota ? String(datos.nota) : null,
           total: Number(Number(datos.total || 0).toFixed(2))
         },
         detalle: detalle,
@@ -8103,6 +8106,10 @@
       const anio = ahora.getFullYear();
       const fechaFormatoArchivo = `${dia}-${mes}-${anio}`;
 
+      // Botón de copiar de la orden: se muestra solo si el dato no está vacío
+      const btnCopiar = '<button type="button" class="cp" title="Copiar" aria-label="Copiar"><svg class="i-cp" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg><svg class="i-ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"></path></svg></button>';
+      const btnSi = (v) => (String(v == null ? "" : v).trim() ? btnCopiar : "");
+
       let totalUnidadesSueltas = 0;
       let totalCajasPedidas = 0;
       let totalGeneralPedido = 0;
@@ -8128,7 +8135,7 @@
         filasProductosHtml += `
           <tr>
             <td style="text-align:center; padding:8px; border:1px solid #cbd5e1;">${index++}</td>
-            <td style="font-family:monospace; padding:8px; border:1px solid #cbd5e1;">${escapeHtml(item.product.codigo)}</td>
+            <td data-cp style="font-family:monospace; padding:8px; border:1px solid #cbd5e1;"><span class="cp-val">${escapeHtml(item.product.codigo)}</span>${btnSi(item.product.codigo)}</td>
             <td style="padding:8px; border:1px solid #cbd5e1;">${escapeHtml(item.product.nombre)}</td>
             <td style="text-align:center; padding:8px; border:1px solid #cbd5e1; font-weight:bold;">${!isCaja ? item.qty : '-'}</td>
             <td style="text-align:center; padding:8px; border:1px solid #cbd5e1; font-weight:bold;">${isCaja ? item.qty : '-'}</td> <td style="text-align:right; padding:8px; border:1px solid #cbd5e1; font-weight:bold;">$${subtotalItem.toFixed(2)}</td>
@@ -8172,6 +8179,15 @@
     .summary td { padding: 6px 10px; border: 1px solid #cbd5e1; }
     .summary td:first-child { background: #f1f5f9; font-weight: bold; }
     .footer { text-align: center; font-size: 11px; color: #64748b; margin-top: 25px; border-top: 1px solid #cbd5e1; padding-top: 10px; }
+    .cp { display: none; align-items: center; justify-content: center; width: 18px; height: 18px; padding: 0; margin: -3px 0 -3px 6px; vertical-align: middle; border: 1px solid #94a3b8; border-radius: 4px; background: #ffffff; color: #475569; cursor: pointer; }
+    .js .cp { display: inline-flex; }
+    .cp:hover { background: #e2e8f0; color: #0f172a; }
+    .cp svg { width: 12px; height: 12px; }
+    .cp .i-ok { display: none; }
+    .cp.ok { background: #16a34a; border-color: #16a34a; color: #ffffff; }
+    .cp.ok .i-cp { display: none; }
+    .cp.ok .i-ok { display: block; }
+    @media print { .cp { display: none !important; } }
   </style>
 </head>
 <body>
@@ -8187,35 +8203,35 @@
     </div>
 
     <div class="info-box">
-      <div class="ib-codigo">
-        <div class="ib-etq">CÓDIGO</div>
-        <div class="ib-cod">${escapeHtml(rifCedula)}</div>
+      <div class="ib-codigo" data-cp>
+        <div class="ib-etq">CÓDIGO${btnSi(rifCedula)}</div>
+        <div class="ib-cod cp-val">${escapeHtml(rifCedula)}</div>
       </div>
-      <div class="ib-cliente">
-        <div class="ib-etq">Cliente / Local</div>
-        <div class="ib-val" style="font-size: ${tamNombreCliente}px;">${escapeHtml(cliente)}</div>
+      <div class="ib-cliente" data-cp>
+        <div class="ib-etq">Cliente / Local${btnSi(cliente)}</div>
+        <div class="ib-val cp-val" style="font-size: ${tamNombreCliente}px;">${escapeHtml(cliente)}</div>
       </div>
-      <div>
-        <div class="ib-etq">RIF / Cédula</div>
-        <div class="ib-val ib-mono">${escapeHtml(rifCedula)}</div>
+      <div data-cp>
+        <div class="ib-etq">RIF / Cédula${btnSi(rifCedula)}</div>
+        <div class="ib-val ib-mono cp-val">${escapeHtml(rifCedula)}</div>
       </div>
-      <div>
-        <div class="ib-etq">Teléfono</div>
-        <div class="ib-val ib-mono">${escapeHtml(telefono)}</div>
+      <div data-cp>
+        <div class="ib-etq">Teléfono${btnSi(telefono)}</div>
+        <div class="ib-val ib-mono cp-val">${escapeHtml(telefono)}</div>
       </div>
-      <div>
-        <div class="ib-etq">Sector</div>
-        <div class="ib-val" style="color: #047857;">${escapeHtml(sector)}</div>
+      <div data-cp>
+        <div class="ib-etq">Sector${btnSi(sector)}</div>
+        <div class="ib-val cp-val" style="color: #047857;">${escapeHtml(sector)}</div>
       </div>
       ${direccion ? `
-      <div class="ib-dir">
-        <div class="ib-etq">Dirección</div>
-        <div class="ib-val">${escapeHtml(direccion)}</div>
+      <div class="ib-dir" data-cp>
+        <div class="ib-etq">Dirección${btnSi(direccion)}</div>
+        <div class="ib-val cp-val">${escapeHtml(direccion)}</div>
       </div>
       ` : ''}
-      <div class="ib-vend${direccion ? '' : ' ib-solo'}">
-        <div class="ib-etq">Emitido por (Vendedor)</div>
-        <div class="ib-val">${escapeHtml(vendedor)}</div>
+      <div class="ib-vend${direccion ? '' : ' ib-solo'}" data-cp>
+        <div class="ib-etq">Emitido por (Vendedor)${btnSi(vendedor)}</div>
+        <div class="ib-val cp-val">${escapeHtml(vendedor)}</div>
       </div>
     </div>
 
@@ -8261,6 +8277,38 @@
       Comercializadora Rami2020 CA &bull; Documento generado digitalmente por el vendedor: ${escapeHtml(vendedor)} (${escapeHtml(sector)})
     </div>
   </div>
+  <script>
+    (function () {
+      document.documentElement.className += " js";
+      function copiar(texto, btn) {
+        function listo() {
+          btn.classList.add("ok"); btn.title = "Copiado";
+          setTimeout(function () { btn.classList.remove("ok"); btn.title = "Copiar"; }, 1300);
+        }
+        function respaldo() {
+          try {
+            var t = document.createElement("textarea");
+            t.value = texto; t.setAttribute("readonly", "");
+            t.style.position = "fixed"; t.style.top = "0"; t.style.opacity = "0";
+            document.body.appendChild(t); t.select();
+            var r = document.execCommand("copy");
+            document.body.removeChild(t);
+            if (r) listo();
+          } catch (e) {}
+        }
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(texto).then(listo, respaldo);
+        } else { respaldo(); }
+      }
+      document.addEventListener("click", function (e) {
+        var b = e.target && e.target.closest ? e.target.closest(".cp") : null;
+        if (!b) return;
+        var cont = b.closest("[data-cp]");
+        var v = cont ? cont.querySelector(".cp-val") : null;
+        if (v) copiar(v.textContent.trim(), b);
+      });
+    })();
+  <\/script>
 </body>
 </html>`;
 
@@ -8313,6 +8361,9 @@
           cliente: cliente,
           rif_cedula: rifCedula,
           sector: sector,
+          telefono: telefono,
+          direccion: direccion,
+          nota: notaCliente,
           total: totalGeneralPedido
         }));
       } catch (errHistorial) {
