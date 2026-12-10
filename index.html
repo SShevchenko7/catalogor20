@@ -1134,6 +1134,11 @@
         <h3 style="font-size: 1.1rem; color: var(--primary-color);">Pagos por Vendedor</h3>
         <span style="font-size: 0.8rem; color: var(--text-muted);">Total aprobado por vendedor, comisiones y estadísticas</span>
       </div>
+      <div class="admin-menu-card" id="menuCardHistorialOrdenes" onclick="abrirModuloAdmin('historial_ordenes')" style="background: white; border: 1px solid var(--border-color); border-radius: 12px; padding: 2rem 1.5rem; cursor: pointer; box-shadow: 0 4px 12px rgba(0,0,0,0.05); display: none; flex-direction: column; align-items: center; gap: 1rem;">
+        <i class="fa-solid fa-clipboard-list" style="font-size: 2.5rem; color: #0ea5e9;"></i>
+        <h3 id="menuTituloHistOrd" style="font-size: 1.1rem; color: var(--primary-color);">Órdenes Enviadas</h3>
+        <span id="menuSubHistOrd" style="font-size: 0.8rem; color: var(--text-muted);">Pedidos enviados por los vendedores, con su detalle</span>
+      </div>
       <div class="admin-menu-card" id="menuCardUsuarios" onclick="abrirModuloAdmin('usuarios')" style="background: white; border: 1px solid var(--border-color); border-radius: 12px; padding: 2rem 1.5rem; cursor: pointer; box-shadow: 0 4px 12px rgba(0,0,0,0.05); display: flex; flex-direction: column; align-items: center; gap: 1rem;">
         <i class="fa-solid fa-users-gear" style="font-size: 2.5rem; color: var(--accent-color);"></i>
         <h3 style="font-size: 1.1rem; color: var(--primary-color);">Módulo de Usuarios</h3>
@@ -1612,6 +1617,26 @@
         </div>
       </div>
 
+      <!-- MÓDULO: ÓRDENES ENVIADAS -->
+      <div id="modulo-historial-ordenes" style="display: none;" class="admin-finance-card">
+        <div class="admin-finance-header">
+          <i class="fa-solid fa-clipboard-list"></i> <span id="ho-titulo">Órdenes Enviadas</span>
+        </div>
+        <div class="admin-section-box">
+          <p id="ho-ayuda" style="margin-bottom:0.6rem;">Pedidos enviados desde el catálogo. Pulse <strong>Ver</strong> para abrir la Nota de Pedido tal como la envió el vendedor.</p>
+          <div class="pv-toolbar">
+            <div><label class="pv-lab">Desde</label><input type="date" id="ho-desde"></div>
+            <div><label class="pv-lab">Hasta</label><input type="date" id="ho-hasta"></div>
+            <div id="ho-vendedor-grupo"><label class="pv-lab">Vendedor</label><select id="ho-vendedor" onchange="hoRender()"><option value="">Todos</option></select></div>
+            <div><label class="pv-lab">Cliente / RIF</label><input type="text" id="ho-buscar" placeholder="Buscar..." oninput="hoRender()"></div>
+            <button type="button" class="principal" onclick="hoCargar()"><i class="fa-solid fa-magnifying-glass"></i> Consultar</button>
+            <button type="button" class="excel" onclick="hoExcel()"><i class="fa-solid fa-file-excel"></i> Excel</button>
+          </div>
+          <div id="ho-estado" style="font-size:0.85rem; font-weight:700; margin:0.6rem 0;"></div>
+          <div id="ho-contenido" style="overflow-x:auto;"></div>
+        </div>
+      </div>
+
       <!-- MÓDULO: ESTADO DE CUENTA -->
       <div id="modulo-pagos-vendedor" style="display: none;" class="admin-finance-card">
         <div class="admin-finance-header">
@@ -1922,6 +1947,9 @@
             </label>
             <label style="display:flex; align-items:center; gap:8px; font-size:0.85rem; margin:4px 0; cursor:pointer;">
               <input type="checkbox" id="perm-pagos_vendedor" style="width:auto; margin:0;"> Acceso a Pagos por Vendedor (totales aprobados y comisiones)
+            </label>
+            <label style="display:flex; align-items:center; gap:8px; font-size:0.85rem; margin:4px 0; cursor:pointer;">
+              <input type="checkbox" id="perm-ver_ordenes" style="width:auto; margin:0;"> Ver las órdenes de TODOS los vendedores (sin esto, un vendedor solo ve las suyas)
             </label>
             <p style="font-size:0.75rem; color:var(--text-muted); margin-top:6px;">Al cambiar el rol se cargan los valores por defecto de ese rol; puede ajustarlos antes de guardar. El usuario recibe los cambios en menos de un minuto.</p>
           </div>
@@ -2732,6 +2760,7 @@
       if (tienePermiso(u, "estado_cuenta")) lista.push("estado_cuenta");
       if (tienePermiso(u, "reporte_deuda")) lista.push("reporte_deuda");
       if (tienePermiso(u, "pagos_vendedor")) lista.push("pagos_vendedor");
+      if (tienePermiso(u, "ver_ordenes") || tienePermiso(u, "modulo_ordenes")) lista.push("historial_ordenes");
       if (esAdminGeneral(u)) lista.push("usuarios");
       if (esAdminGeneral(u)) lista.push("directorio");
       return lista;
@@ -2745,10 +2774,15 @@
       const tRd = document.getElementById("menuTituloReporteDeuda"), sRd = document.getElementById("menuSubReporteDeuda");
       if (tRd) tRd.textContent = esVendedorRestringido() ? "Mi Cartera de Clientes" : "Reporte de Deuda";
       if (sRd) sRd.textContent = esVendedorRestringido() ? "Deudas y fechas de vencimiento de mis clientes" : "Deuda por vendedor y por zona, imprimir y Excel";
-      [["ordenes", "menuCardOrdenes"], ["pagos", "menuCardPagos"], ["estado_cuenta", "menuCardEstadoCuenta"], ["reporte_deuda", "menuCardReporteDeuda"], ["pagos_vendedor", "menuCardPagosVendedor"], ["usuarios", "menuCardUsuarios"], ["directorio", "menuCardDirectorio"]].forEach(([modulo, id]) => {
+      [["ordenes", "menuCardOrdenes"], ["pagos", "menuCardPagos"], ["estado_cuenta", "menuCardEstadoCuenta"], ["reporte_deuda", "menuCardReporteDeuda"], ["pagos_vendedor", "menuCardPagosVendedor"], ["historial_ordenes", "menuCardHistorialOrdenes"], ["usuarios", "menuCardUsuarios"], ["directorio", "menuCardDirectorio"]].forEach(([modulo, id]) => {
         const el = document.getElementById(id);
         if (el) el.style.display = modulos.includes(modulo) ? "flex" : "none";
       });
+
+      const verTodas = tienePermiso(currentUser, "ver_ordenes");
+      const tHo = document.getElementById("menuTituloHistOrd"), sHo = document.getElementById("menuSubHistOrd");
+      if (tHo) tHo.textContent = verTodas ? "Órdenes Enviadas" : "Mis Órdenes Enviadas";
+      if (sHo) sHo.textContent = verTodas ? "Pedidos enviados por los vendedores, con su detalle" : "Los pedidos que usted ha enviado, con su detalle";
 
       const completo = tienePermiso(currentUser, "modulo_pagos");
       const titulo = document.getElementById("menuCardPagosTitulo");
@@ -2897,6 +2931,14 @@
         if (cartBar) cartBar.style.display = "none";
         if (btnVolver) btnVolver.style.display = mostrarVolver;
         pvIniciar();
+      } else if (modulo === 'historial_ordenes') {
+        if (appLayout) appLayout.style.display = "grid";
+        mostrarCatalogoAdmin(false);
+        if (moduloFinanzas) moduloFinanzas.style.display = "none";
+        ocultarEstadoCuenta();
+        if (cartBar) cartBar.style.display = "none";
+        if (btnVolver) btnVolver.style.display = mostrarVolver;
+        hoIniciar();
       } else if (modulo === 'usuarios') {
         openAdminModal();
         if (menuAdmin) menuAdmin.style.display = "block";
@@ -3067,7 +3109,7 @@
       if (esAdminGeneral(u)) {
         return `<span class="admin-badge" style="background:#fef3c7; color:#92400e;">Todos los privilegios</span>`;
       }
-      const items = [["modulo_ordenes", "Órdenes"], ["modulo_pagos", "Pagos completo"], ["reportar_pagos", "Reporta pagos"], ["aprobar_pagos", "Aprueba pagos"], ["estado_cuenta", "Estado de cuenta"], ["reporte_deuda", "Reporte de deuda"], ["pagos_vendedor", "Pagos por vendedor"]];
+      const items = [["modulo_ordenes", "Órdenes"], ["modulo_pagos", "Pagos completo"], ["reportar_pagos", "Reporta pagos"], ["aprobar_pagos", "Aprueba pagos"], ["estado_cuenta", "Estado de cuenta"], ["reporte_deuda", "Reporte de deuda"], ["pagos_vendedor", "Pagos por vendedor"], ["ver_ordenes", "Ve todas las órdenes"]];
       return items.map(([clave, texto]) => tienePermiso(u, clave)
         ? `<span class="admin-badge" style="background:#dcfce7; color:#15803d; margin:1px;">${texto}</span>`
         : `<span class="admin-badge" style="background:#f1f5f9; color:#94a3b8; margin:1px; text-decoration:line-through;">${texto}</span>`
@@ -3166,6 +3208,7 @@
       document.getElementById("perm-estado_cuenta").checked = !!permisos.estado_cuenta;
       document.getElementById("perm-reporte_deuda").checked = !!permisos.reporte_deuda;
       document.getElementById("perm-pagos_vendedor").checked = !!permisos.pagos_vendedor;
+      document.getElementById("perm-ver_ordenes").checked = !!permisos.ver_ordenes;
     }
 
     function leerPermisosForm() {
@@ -3176,7 +3219,8 @@
         aprobar_pagos: document.getElementById("perm-aprobar_pagos").checked,
         estado_cuenta: document.getElementById("perm-estado_cuenta").checked,
         reporte_deuda: document.getElementById("perm-reporte_deuda").checked,
-        pagos_vendedor: document.getElementById("perm-pagos_vendedor").checked
+        pagos_vendedor: document.getElementById("perm-pagos_vendedor").checked,
+        ver_ordenes: document.getElementById("perm-ver_ordenes").checked
       };
     }
 
@@ -3210,7 +3254,8 @@
         aprobar_pagos: tienePermiso(u, "aprobar_pagos"),
         estado_cuenta: tienePermiso(u, "estado_cuenta"),
         reporte_deuda: tienePermiso(u, "reporte_deuda"),
-        pagos_vendedor: tienePermiso(u, "pagos_vendedor")
+        pagos_vendedor: tienePermiso(u, "pagos_vendedor"),
+        ver_ordenes: tienePermiso(u, "ver_ordenes")
       });
       document.getElementById("permBlock").style.display = principal ? "none" : "block";
 
@@ -5286,19 +5331,49 @@
         },
         detalle: detalle,
         idCab: null,
+        creadoEn: Date.now(),
         intentos: 0
       };
     }
 
+    // Guarda en la cola local los cambios de una orden (p. ej. el id de cabecera recién creado)
+    function persistirOrdenEnCola(orden) {
+      const cola = leerListaLocal(COLA_ORDENES_KEY);
+      const k = cola.findIndex(o => o.creadoEn === orden.creadoEn && o.cab && orden.cab && o.cab.rif_cedula === orden.cab.rif_cedula && o.cab.total === orden.cab.total);
+      if (k >= 0) { cola[k] = orden; escribirListaLocal(COLA_ORDENES_KEY, cola); }
+    }
+
+    async function contarDetalleOrden(idCab) {
+      const { count, error } = await _supabase.from("detalle_historial_ordenes").select("id", { count: "exact", head: true }).eq("orden_id", idCab);
+      if (error) throw error;
+      return count || 0;
+    }
+
+    // Busca una cabecera de ESTA misma orden que haya quedado sin productos en un intento anterior
+    // (p. ej. el navegador se suspendió al abrir WhatsApp justo después de crear la cabecera)
+    async function buscarCabeceraHuerfana(orden) {
+      if (!orden.creadoEn) return null;
+      const { data, error } = await _supabase.from("historial_ordenes").select("id")
+        .eq("vendedor", orden.cab.vendedor).eq("rif_cedula", orden.cab.rif_cedula).eq("total", orden.cab.total)
+        .gte("created_at", new Date(orden.creadoEn - 120000).toISOString())
+        .order("id", { ascending: true }).limit(5);
+      if (error || !data) return null;
+      for (const c of data) { if (await contarDetalleOrden(c.id) === 0) return c.id; }
+      return null;
+    }
+
     async function guardarOrdenEnBase(orden) {
       let idCab = orden.idCab || null;
+      if (!idCab) idCab = await buscarCabeceraHuerfana(orden);
       if (!idCab) {
         const { data, error } = await _supabase.from("historial_ordenes").insert([orden.cab]).select("id").single();
         if (error) throw error;
         idCab = data.id;
-        orden.idCab = idCab;
       }
-      if (orden.detalle && orden.detalle.length) {
+      // Se anota de inmediato: si la página se interrumpe, el reintento reutiliza esta cabecera y no crea otra
+      orden.idCab = idCab;
+      persistirOrdenEnCola(orden);
+      if (orden.detalle && orden.detalle.length && await contarDetalleOrden(idCab) === 0) {
         const filas = orden.detalle.map(f => Object.assign({}, f, { orden_id: idCab }));
         const { error: errDet } = await _supabase.from("detalle_historial_ordenes").insert(filas);
         if (errDet) throw errDet;
@@ -5316,6 +5391,14 @@
     }
 
     async function procesarColaOrdenes() {
+      // Evita que dos pestañas abiertas guarden la misma orden a la vez
+      if (navigator.locks && navigator.locks.request && !procesarColaOrdenes._enBloqueo) {
+        return navigator.locks.request("rami_cola_ordenes", { ifAvailable: true }, async (lock) => {
+          if (!lock) return;
+          procesarColaOrdenes._enBloqueo = true;
+          try { await procesarColaOrdenes(); } finally { procesarColaOrdenes._enBloqueo = false; }
+        });
+      }
       if (colaOrdenesProcesando) return;
       if (!leerListaLocal(COLA_ORDENES_KEY).length) return;
       colaOrdenesProcesando = true;
@@ -5325,6 +5408,8 @@
           const orden = cola[0];
           try {
             await guardarOrdenEnBase(orden);
+            const actual = leerListaLocal(COLA_ORDENES_KEY);
+            cola.splice(0, cola.length, ...actual);
             cola.shift();
           } catch (e) {
             console.warn("Orden pendiente de guardar en el historial:", e && e.message ? e.message : e);
@@ -5349,6 +5434,7 @@
     }
 
     window.addEventListener("online", () => { procesarColaOrdenes(); });
+    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") procesarColaOrdenes(); });
     setTimeout(() => { procesarColaOrdenes(); }, 8000);
 
     function normalizarReferencia(ref) {
@@ -6897,6 +6983,156 @@
       pvCargar();
     }
 
+    /* ===== Módulo: Órdenes Enviadas =====
+       - Admin General (o quien tenga el permiso "ver_ordenes"): ve las órdenes de todos.
+       - Resto de usuarios con catálogo: solo ve las órdenes que envió con su propio usuario. */
+    let hoOrdenes = [];
+    function hoVeTodas() { return tienePermiso(currentUser, "ver_ordenes"); }
+
+    function hoIniciar() {
+      if (!currentUser) return;
+      const el = document.getElementById("modulo-historial-ordenes");
+      if (el) el.style.display = "block";
+      const todas = hoVeTodas();
+      document.getElementById("ho-titulo").textContent = todas ? "Órdenes Enviadas" : "Mis Órdenes Enviadas";
+      document.getElementById("ho-vendedor-grupo").style.display = todas ? "" : "none";
+      const d = document.getElementById("ho-desde"), h = document.getElementById("ho-hasta");
+      if (!d.value) { const hoy = new Date(); h.value = hoy.toLocaleDateString("en-CA"); d.value = new Date(hoy.getFullYear(), hoy.getMonth(), 1).toLocaleDateString("en-CA"); }
+      hoCargar();
+    }
+
+    async function hoCargar() {
+      const est = document.getElementById("ho-estado");
+      const desde = document.getElementById("ho-desde").value, hasta = document.getElementById("ho-hasta").value;
+      if (desde && hasta && desde > hasta) { est.style.color = "#dc2626"; est.textContent = "La fecha 'Desde' no puede ser mayor que 'Hasta'."; return; }
+      est.style.color = "var(--text-muted)"; est.textContent = "Cargando órdenes...";
+      try {
+        let q = _supabase.from("historial_ordenes").select("*").order("created_at", { ascending: false }).limit(1000);
+        if (desde) q = q.gte("created_at", new Date(desde + "T00:00:00").toISOString());
+        if (hasta) q = q.lte("created_at", new Date(hasta + "T23:59:59").toISOString());
+        if (!hoVeTodas()) q = q.eq("vendedor", currentUser.usuario);
+        const { data, error } = await q;
+        if (error) throw error;
+        await hoContarProductos(data || []);
+        // Doble control: un vendedor nunca ve órdenes de otro, aunque la consulta devolviera de más
+        hoOrdenes = hoVeTodas() ? (data || []) : (data || []).filter(o => mismoUsuario(o.vendedor, currentUser.usuario));
+        const sel = document.getElementById("ho-vendedor"), previo = sel.value;
+        const vends = [...new Set(hoOrdenes.map(o => o.vendedor || ""))].filter(Boolean).sort();
+        sel.innerHTML = '<option value="">Todos</option>' + vends.map(v => `<option value="${escapeHtml(v)}">${escapeHtml(v)}</option>`).join("");
+        if (vends.includes(previo)) sel.value = previo;
+        hoRender();
+      } catch (e) {
+        console.error(e); est.style.color = "#dc2626"; est.textContent = "No se pudieron cargar las órdenes: " + (e.message || e);
+      }
+    }
+
+    // Cuenta los productos de cada orden para detectar órdenes vacías (cabeceras sin detalle)
+    async function hoContarProductos(ordenes) {
+      const ids = ordenes.map(o => o.id);
+      ordenes.forEach(o => { o._items = null; });
+      for (let k = 0; k < ids.length; k += 200) {
+        const { data, error } = await _supabase.from("detalle_historial_ordenes").select("orden_id").in("orden_id", ids.slice(k, k + 200));
+        if (error) return;
+        const c = {};
+        (data || []).forEach(r => { c[r.orden_id] = (c[r.orden_id] || 0) + 1; });
+        ordenes.slice(k, k + 200).forEach(o => { o._items = c[o.id] || 0; });
+      }
+    }
+
+    async function hoEliminarVacia(id) {
+      if (!esAdminGeneral(currentUser)) return;
+      const orden = hoOrdenes.find(o => String(o.id) === String(id));
+      if (!orden) return;
+      if (await contarDetalleOrden(orden.id) > 0) { alert("Esta orden sí tiene productos; no se elimina."); hoCargar(); return; }
+      if (!confirm(`¿Eliminar la orden N° ${orden.id} (${orden.cliente}, $ ${fmtVE(orden.total)})?\n\nNo tiene productos registrados; es un registro incompleto.`)) return;
+      // 1) Función segura en Supabase (solo borra órdenes sin productos)
+      let borrada = false, detalleError = "";
+      const r = await _supabase.rpc("eliminar_orden_vacia", { p_id: orden.id });
+      if (!r.error) borrada = r.data === true;
+      else {
+        // 2) Respaldo: borrado directo, verificando cuántas filas se borraron de verdad
+        const d = await _supabase.from("historial_ordenes").delete().eq("id", orden.id).select("id");
+        if (d.error) detalleError = d.error.message;
+        else borrada = (d.data || []).length > 0;
+      }
+      if (!borrada) {
+        alert("La base de datos no permitió eliminar la orden N° " + orden.id + "." + (detalleError ? "\n\nDetalle: " + detalleError : "") +
+          "\n\nHay que crear en Supabase la función «eliminar_orden_vacia» (SQL Editor). Mientras tanto puede borrarla en Supabase > Table Editor > historial_ordenes.");
+        return;
+      }
+      hoCargar();
+    }
+
+    function hoFiltradas() {
+      const v = document.getElementById("ho-vendedor").value;
+      const b = document.getElementById("ho-buscar").value.trim().toLowerCase();
+      return hoOrdenes.filter(o => (!v || o.vendedor === v) &&
+        (!b || String(o.cliente || "").toLowerCase().includes(b) || String(o.rif_cedula || "").toLowerCase().includes(b)));
+    }
+
+    function hoFecha(f) { return f ? new Date(f).toLocaleString("es-VE", { dateStyle: "short", timeStyle: "short" }) : ""; }
+
+    function hoRender() {
+      const lista = hoFiltradas(), cont = document.getElementById("ho-contenido"), est = document.getElementById("ho-estado");
+      const total = lista.reduce((a, o) => a + (o._items === 0 ? 0 : Number(o.total || 0)), 0);
+      est.style.color = "var(--text-muted)";
+      est.textContent = `${lista.length} orden${lista.length === 1 ? "" : "es"} · Total $ ${fmtVE(total)}`;
+      if (!lista.length) { cont.innerHTML = '<p style="color:var(--text-muted); padding:1rem; text-align:center;">No hay órdenes en este período.</p>'; return; }
+      const todas = hoVeTodas();
+      cont.innerHTML = `<table class="admin-table" style="width:100%; font-size:0.85rem;"><thead><tr><th></th><th>N°</th><th>Fecha</th>${todas ? "<th>Vendedor</th>" : ""}<th>Cliente</th><th>RIF</th><th>Sector</th><th>Observaciones</th><th style="text-align:right;">Total $</th></tr></thead><tbody>` +
+        lista.map(o => `<tr><td><button type="button" onclick="hoAbrirNota('${escapeHtml(String(o.id))}')" style="padding:0.35rem 0.8rem; border:none; border-radius:6px; background:#0ea5e9; color:#fff; font-weight:700; cursor:pointer; white-space:nowrap;"><i class="fa-solid fa-eye"></i> Ver</button></td><td>${escapeHtml(String(o.id))}</td><td>${hoFecha(o.created_at)}</td>${todas ? `<td>${escapeHtml(o.vendedor || "")}</td>` : ""}<td>${escapeHtml(o.cliente || "")}${o._items === 0 ? ` <span title="La orden se registró sin productos (registro incompleto)" style="display:inline-block; margin-left:4px; padding:1px 6px; border-radius:4px; background:#fee2e2; color:#b91c1c; font-size:0.72rem; font-weight:700;">SIN PRODUCTOS</span>${esAdminGeneral(currentUser) ? ` <button type="button" onclick="hoEliminarVacia('${escapeHtml(String(o.id))}')" title="Eliminar registro incompleto" style="border:none; background:none; color:#b91c1c; cursor:pointer;"><i class="fa-solid fa-trash"></i></button>` : ""}` : ""}</td><td>${escapeHtml(o.rif_cedula || "")}</td><td>${escapeHtml(o.sector || "")}</td><td style="min-width:180px; max-width:280px; white-space:pre-wrap;">${String(o.nota || "").trim() ? escapeHtml(String(o.nota).trim()) : '<span style="color:var(--text-muted); font-style:italic;">Sin observaciones</span>'}</td><td style="text-align:right; font-weight:700;">${fmtVE(o.total)}</td></tr>`).join("") +
+        "</tbody></table>";
+    }
+
+    const hoNombresVendedor = {};
+    async function hoNombreVendedor(usuario) {
+      if (!usuario) return "";
+      if (currentUser && mismoUsuario(usuario, currentUser.usuario)) return currentUser.nombre_completo || currentUser.usuario;
+      if (hoNombresVendedor[usuario] !== undefined) return hoNombresVendedor[usuario];
+      try {
+        const { data } = await _supabase.from("usuarios").select("nombre_completo").eq("usuario", usuario).maybeSingle();
+        hoNombresVendedor[usuario] = (data && data.nombre_completo) || usuario;
+      } catch (e) { hoNombresVendedor[usuario] = usuario; }
+      return hoNombresVendedor[usuario];
+    }
+
+    // Abre la Nota de Pedido original (mismo HTML que se generó al enviar la orden) en una pestaña nueva
+    async function hoAbrirNota(id) {
+      const orden = hoOrdenes.find(o => String(o.id) === String(id));
+      if (!orden) return;
+      if (!hoVeTodas() && !mismoUsuario(orden.vendedor, currentUser.usuario)) return;
+      // La pestaña se abre de inmediato para que el navegador no la bloquee
+      const ventana = window.open("", "_blank");
+      if (ventana) ventana.document.write('<p style="font-family:Arial; padding:20px;">Cargando la Nota de Pedido...</p>');
+      try {
+        const { data, error } = await _supabase.from("detalle_historial_ordenes").select("*").eq("orden_id", orden.id).order("id", { ascending: true });
+        if (error) throw error;
+        const items = (data || []).map(r => ({ codigo: r.codigo_producto, nombre: r.nombre_producto, isCaja: r.modo === "CAJA", qty: Number(r.cantidad || 0), subtotal: Number(r.subtotal || 0) }));
+        const { htmlContent } = construirHtmlNotaPedido({
+          cliente: orden.cliente || "", rifCedula: orden.rif_cedula || "", telefono: orden.telefono || "",
+          sector: orden.sector || "", direccion: orden.direccion || "", notaCliente: orden.nota || "",
+          vendedor: await hoNombreVendedor(orden.vendedor), items, fecha: orden.created_at
+        });
+        const url = URL.createObjectURL(new Blob([htmlContent], { type: "text/html;charset=utf-8" }));
+        if (ventana && !ventana.closed) ventana.location.href = url;
+        else window.location.assign(url);
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
+      } catch (e) {
+        if (ventana && !ventana.closed) ventana.close();
+        alert("No se pudo abrir la Nota de Pedido: " + (e.message || e));
+      }
+    }
+
+    function hoExcel() {
+      const lista = hoFiltradas();
+      if (!lista.length) { alert("No hay órdenes para exportar."); return; }
+      if (typeof XLSX === "undefined") { alert("La librería de Excel no está disponible."); return; }
+      const filas = lista.map(o => ({ "N°": o.id, "Fecha": hoFecha(o.created_at), "Vendedor": o.vendedor || "", "Cliente": o.cliente || "", "RIF/Cédula": o.rif_cedula || "", "Sector": o.sector || "", "Teléfono": o.telefono || "", "Nota": o.nota || "", "Total $": Number(o.total || 0) }));
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(filas), "Ordenes");
+      XLSX.writeFile(wb, `ordenes_${document.getElementById("ho-desde").value}_${document.getElementById("ho-hasta").value}.xlsx`);
+    }
+
     function pvIniciar() {
       if (!tienePermiso(currentUser, "pagos_vendedor")) return;
       const el = document.getElementById("modulo-pagos-vendedor");
@@ -7115,6 +7351,8 @@
       ocultarReporteDeuda();
       const pv = document.getElementById("modulo-pagos-vendedor");
       if (pv) pv.style.display = "none";
+      const ho = document.getElementById("modulo-historial-ordenes");
+      if (ho) ho.style.display = "none";
     }
 
     function iniciarEstadoCuenta() {
@@ -8034,73 +8272,12 @@
       }).join("");
     }
 
-    async function generateAndDownloadHtmlOrder() {
-      if (!Object.keys(cart).length) {
-        alert("El carrito está vacío.");
-        return;
-      }
-
-      const cliente = document.getElementById("clientNameInput").value.trim();
-      // Cliente registrado: se usa su código exactamente como está guardado (no se reconstruye)
-      const rifCedula = (clienteOrden.modo === "existente" && clienteOrden.original && clienteOrden.original.rif_cedula)
-        ? clienteOrden.original.rif_cedula
-        : construirRifCedulaCompleto();
-      const numDocOnly = document.getElementById("numDocInput").value.trim();
-      const telefono = document.getElementById("telefonoInput").value.trim();
-      const vendedor = document.getElementById("sellerNameInput").value.trim();
-      const sector = document.getElementById("sectorSelect").value;
-      const direccion = document.getElementById("addressInput").value.trim();
-      const notaCliente = document.getElementById("orderNoteInput").value.trim();
-
-      if (clienteOrden.modo === "buscar") {
-        alert("Busque y seleccione un cliente registrado, o pulse «Cliente nuevo» para registrarlo.");
-        return;
-      }
-
-      // Cliente nuevo: si el RIF ya existe, se avisa y no se envía la orden
-      if (clienteOrden.modo === "nuevo") {
-        const yaRegistrado = await ejecutarBusquedaClienteAuto();
-        if (yaRegistrado) return;
-      }
-
-      if (!cliente || !numDocOnly || !telefono || !sector) {
-        alert("Por favor completa el Cliente, la Cédula / RIF, el Teléfono y selecciona un Sector.");
-        return;
-      }
-
-      // Cliente nuevo: el RIF / Cédula debe ser solo números (la letra va en el selector).
-      // Si no cumple, NO se registra el cliente ni se envía la orden.
-      if (clienteOrden.modo === "nuevo") {
-        if (!/^\d{5,10}$/.test(numDocOnly)) {
-          alert("RIF / Cédula inválido: debe tener entre 5 y 10 números, sin letras, guiones ni espacios.\n\nElija el tipo (V, E, J o G) en el selector y escriba solo el número.\n\nNo se registró el cliente ni se envió la orden.");
-          const campo = document.getElementById("numDocInput");
-          if (campo) campo.focus();
-          return;
-        }
-        // Confirmación final del código con el que quedará registrado
-        const okRif = confirm(`Se registrará un cliente NUEVO con este RIF / Cédula:\n\n${rifCedula}\nCliente: ${cliente}\n\n¿Es correcto?\n(Verifique que la letra ${rifCedula.charAt(0)} sea la del tipo de documento: V cédula, E extranjero, J empresa, G gobierno.)`);
-        if (!okRif) {
-          const campo = document.getElementById("numDocInput");
-          if (campo) campo.focus();
-          return;
-        }
-      }
-
-      const resultadoCliente = await guardarOActualizarClienteBD({
-        rif_cedula: rifCedula,
-        nombre: cliente,
-        telefono: telefono,
-        direccion: direccion,
-        sector: sector,
-        vendedor_email: currentUser ? currentUser.usuario : ''
-      });
-      if (resultadoCliente && resultadoCliente.duplicado) {
-        alert("Ese RIF / Cédula ya está registrado, por lo que no se puede crear como cliente nuevo. Verifique el código; si es un cliente suyo, búsquelo en el buscador.");
-        return;
-      }
-
-      const fechaActual = new Date().toLocaleDateString("es-VE");
-      const ahora = new Date();
+    /* Arma la Nota de Pedido (el mismo HTML que recibe el cliente). La usan el envío de la orden
+       y el módulo Órdenes Enviadas, para que el documento se vea idéntico en ambos casos. */
+    function construirHtmlNotaPedido(d) {
+      const { cliente, rifCedula, telefono, sector, direccion, notaCliente, vendedor, items } = d;
+      const ahora = d.fecha ? new Date(d.fecha) : new Date();
+      const fechaActual = ahora.toLocaleDateString("es-VE");
       const dia = String(ahora.getDate()).padStart(2, '0');
       const mes = String(ahora.getMonth() + 1).padStart(2, '0');
       const anio = ahora.getFullYear();
@@ -8116,27 +8293,18 @@
       let filasProductosHtml = "";
       let index = 1;
 
-      Object.values(cart).forEach(item => {
-        const isCaja = item.mode === "CAJA";
-        const precioUnitario = Number(item.product.precio || 0);
-        let subtotalItem = 0;
-
-        if (isCaja) {
-          totalCajasPedidas += Number(item.qty);
-          const unidadesPorCaja = extraerUnidadesPorCaja(item.product.referencia);
-          subtotalItem = item.qty * (precioUnitario * unidadesPorCaja);
-        } else {
-          totalUnidadesSueltas += Number(item.qty);
-          subtotalItem = item.qty * precioUnitario;
-        }
-
+      items.forEach(item => {
+        const isCaja = item.isCaja;
+        const subtotalItem = Number(item.subtotal || 0);
+        if (isCaja) totalCajasPedidas += Number(item.qty);
+        else totalUnidadesSueltas += Number(item.qty);
         totalGeneralPedido += subtotalItem;
 
         filasProductosHtml += `
           <tr>
             <td style="text-align:center; padding:8px; border:1px solid #cbd5e1;">${index++}</td>
-            <td data-cp style="font-family:monospace; padding:8px; border:1px solid #cbd5e1;"><span class="cp-val">${escapeHtml(item.product.codigo)}</span>${btnSi(item.product.codigo)}</td>
-            <td style="padding:8px; border:1px solid #cbd5e1;">${escapeHtml(item.product.nombre)}</td>
+            <td data-cp style="font-family:monospace; padding:8px; border:1px solid #cbd5e1;"><span class="cp-val">${escapeHtml(item.codigo)}</span>${btnSi(item.codigo)}</td>
+            <td style="padding:8px; border:1px solid #cbd5e1;">${escapeHtml(item.nombre)}</td>
             <td style="text-align:center; padding:8px; border:1px solid #cbd5e1; font-weight:bold;">${!isCaja ? item.qty : '-'}</td>
             <td style="text-align:center; padding:8px; border:1px solid #cbd5e1; font-weight:bold;">${isCaja ? item.qty : '-'}</td> <td style="text-align:right; padding:8px; border:1px solid #cbd5e1; font-weight:bold;">$${subtotalItem.toFixed(2)}</td>
           </tr>
@@ -8262,16 +8430,16 @@
       </tr>
       <tr>
         <td>Ítems distintos:</td>
-        <td style="text-align:center;">${Object.keys(cart).length}</td> </tr> <tr> <td style="background: #0f172a; color: white;">TOTAL GENERAL:</td> <td style="text-align:right; font-weight: bold; background: #0f172a; color: white;">$${totalGeneralPedido.toFixed(2)}</td>
+        <td style="text-align:center;">${items.length}</td> </tr> <tr> <td style="background: #0f172a; color: white;">TOTAL GENERAL:</td> <td style="text-align:right; font-weight: bold; background: #0f172a; color: white;">$${totalGeneralPedido.toFixed(2)}</td>
       </tr>
     </table>
 
-    ${notaCliente ? `
-      <div style="margin-top: 20px; background: #fffbeb; border: 1px solid #fde047; padding: 12px; border-radius: 6px; font-size: 13px;">
+    <div style="margin-top: 20px; background: #fffbeb; border: 1px solid #fde047; padding: 12px; border-radius: 6px; font-size: 13px;">
         <strong style="color: #854d0e; display: block; margin-bottom: 4px;"><i class="fa-solid fa-circle-exclamation"></i> Observaciones / Fragancias / Notas:</strong>
-        <p style="margin: 0; color: #713f12; white-space: pre-line;">${escapeHtml(notaCliente)}</p>
+        ${String(notaCliente || "").trim()
+          ? `<p style="margin: 0; color: #713f12; white-space: pre-line;">${escapeHtml(String(notaCliente).trim())}</p>`
+          : `<p style="margin: 0; color: #a16207; font-style: italic;">Sin observaciones.</p>`}
       </div>
-    ` : ''}
 
     <div class="footer">
       Comercializadora Rami2020 CA &bull; Documento generado digitalmente por el vendedor: ${escapeHtml(vendedor)} (${escapeHtml(sector)})
@@ -8311,6 +8479,83 @@
   <\/script>
 </body>
 </html>`;
+
+      return { htmlContent, totalUnidadesSueltas, totalCajasPedidas, totalGeneralPedido, fechaFormatoArchivo };
+    }
+
+    async function generateAndDownloadHtmlOrder() {
+      if (!Object.keys(cart).length) {
+        alert("El carrito está vacío.");
+        return;
+      }
+
+      const cliente = document.getElementById("clientNameInput").value.trim();
+      // Cliente registrado: se usa su código exactamente como está guardado (no se reconstruye)
+      const rifCedula = (clienteOrden.modo === "existente" && clienteOrden.original && clienteOrden.original.rif_cedula)
+        ? clienteOrden.original.rif_cedula
+        : construirRifCedulaCompleto();
+      const numDocOnly = document.getElementById("numDocInput").value.trim();
+      const telefono = document.getElementById("telefonoInput").value.trim();
+      const vendedor = document.getElementById("sellerNameInput").value.trim();
+      const sector = document.getElementById("sectorSelect").value;
+      const direccion = document.getElementById("addressInput").value.trim();
+      const notaCliente = document.getElementById("orderNoteInput").value.trim();
+
+      if (clienteOrden.modo === "buscar") {
+        alert("Busque y seleccione un cliente registrado, o pulse «Cliente nuevo» para registrarlo.");
+        return;
+      }
+
+      // Cliente nuevo: si el RIF ya existe, se avisa y no se envía la orden
+      if (clienteOrden.modo === "nuevo") {
+        const yaRegistrado = await ejecutarBusquedaClienteAuto();
+        if (yaRegistrado) return;
+      }
+
+      if (!cliente || !numDocOnly || !telefono || !sector) {
+        alert("Por favor completa el Cliente, la Cédula / RIF, el Teléfono y selecciona un Sector.");
+        return;
+      }
+
+      // Cliente nuevo: el RIF / Cédula debe ser solo números (la letra va en el selector).
+      // Si no cumple, NO se registra el cliente ni se envía la orden.
+      if (clienteOrden.modo === "nuevo") {
+        if (!/^\d{5,10}$/.test(numDocOnly)) {
+          alert("RIF / Cédula inválido: debe tener entre 5 y 10 números, sin letras, guiones ni espacios.\n\nElija el tipo (V, E, J o G) en el selector y escriba solo el número.\n\nNo se registró el cliente ni se envió la orden.");
+          const campo = document.getElementById("numDocInput");
+          if (campo) campo.focus();
+          return;
+        }
+        // Confirmación final del código con el que quedará registrado
+        const okRif = confirm(`Se registrará un cliente NUEVO con este RIF / Cédula:\n\n${rifCedula}\nCliente: ${cliente}\n\n¿Es correcto?\n(Verifique que la letra ${rifCedula.charAt(0)} sea la del tipo de documento: V cédula, E extranjero, J empresa, G gobierno.)`);
+        if (!okRif) {
+          const campo = document.getElementById("numDocInput");
+          if (campo) campo.focus();
+          return;
+        }
+      }
+
+      const resultadoCliente = await guardarOActualizarClienteBD({
+        rif_cedula: rifCedula,
+        nombre: cliente,
+        telefono: telefono,
+        direccion: direccion,
+        sector: sector,
+        vendedor_email: currentUser ? currentUser.usuario : ''
+      });
+      if (resultadoCliente && resultadoCliente.duplicado) {
+        alert("Ese RIF / Cédula ya está registrado, por lo que no se puede crear como cliente nuevo. Verifique el código; si es un cliente suyo, búsquelo en el buscador.");
+        return;
+      }
+
+      const itemsNota = Object.values(cart).map(item => {
+        const isCaja = item.mode === "CAJA";
+        const precioUnitario = Number(item.product.precio || 0);
+        const subtotal = isCaja ? item.qty * (precioUnitario * extraerUnidadesPorCaja(item.product.referencia)) : item.qty * precioUnitario;
+        return { codigo: item.product.codigo, nombre: item.product.nombre, isCaja, qty: item.qty, subtotal };
+      });
+      const { htmlContent, totalUnidadesSueltas, totalCajasPedidas, totalGeneralPedido, fechaFormatoArchivo } =
+        construirHtmlNotaPedido({ cliente, rifCedula, telefono, sector, direccion, notaCliente, vendedor, items: itemsNota });
 
       const abreviaturasSectores = {
         "Eje Centro": "CTR",
