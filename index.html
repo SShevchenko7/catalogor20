@@ -7030,12 +7030,20 @@
     async function hoContarProductos(ordenes) {
       const ids = ordenes.map(o => o.id);
       ordenes.forEach(o => { o._items = null; });
-      for (let k = 0; k < ids.length; k += 200) {
-        const { data, error } = await _supabase.from("detalle_historial_ordenes").select("orden_id").in("orden_id", ids.slice(k, k + 200));
-        if (error) return;
+      // Supabase devuelve como máximo 1000 filas por consulta: se pagina para no perder productos
+      // (antes, las órdenes más recientes quedaban fuera del conteo y salían como SIN PRODUCTOS).
+      const PAG = 1000;
+      for (let k = 0; k < ids.length; k += 100) {
+        const lote = ids.slice(k, k + 100);
         const c = {};
-        (data || []).forEach(r => { c[r.orden_id] = (c[r.orden_id] || 0) + 1; });
-        ordenes.slice(k, k + 200).forEach(o => { o._items = c[o.id] || 0; });
+        for (let desde = 0; ; desde += PAG) {
+          const { data, error } = await _supabase.from("detalle_historial_ordenes").select("orden_id")
+            .in("orden_id", lote).order("id", { ascending: true }).range(desde, desde + PAG - 1);
+          if (error) return; // si falla, _items queda en null y no se marca ninguna orden como vacía
+          (data || []).forEach(r => { c[r.orden_id] = (c[r.orden_id] || 0) + 1; });
+          if (!data || data.length < PAG) break;
+        }
+        ordenes.slice(k, k + 100).forEach(o => { o._items = c[o.id] || 0; });
       }
     }
 
