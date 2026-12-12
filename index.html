@@ -4568,7 +4568,7 @@
 
       tbody.innerHTML = filaCliente + historial.map(m => `
         <tr>
-          <td>${new Date(m.created_at).toLocaleDateString()}</td>
+          <td style="white-space: nowrap;">${celdaFechaMovimiento(m)}</td>
           <td><strong style="color: ${m.signo === '+' ? '#dc2626' : '#16a34a'}">${m.tipo_movimiento}</strong></td>
           <td><code>${m.referencia_doc}</code></td>
           <td style="text-align: right; font-weight: bold;">${m.signo} $${parseFloat(m.monto).toFixed(2)}</td> <td style="text-align: right; font-weight: bold;">$${parseFloat(m.saldo_resultante).toFixed(2)}</td>
@@ -5871,7 +5871,7 @@
       sel.innerHTML = `<option value="">Cargando facturas...</option>`;
       const { data, error } = await _supabase
         .from("historial_cuentas")
-        .select("referencia_doc, monto, created_at")
+        .select("referencia_doc, monto, created_at, fecha_emision")
         .eq("rif_cedula", rif)
         .eq("tipo_movimiento", "FACTURA")
         .order("created_at", { ascending: false })
@@ -5886,7 +5886,7 @@
         : (facturas.length ? "Seleccione una factura (opcional)" : "Este cliente no tiene facturas registradas");
 
       sel.innerHTML = `<option value="">${encabezado}</option>`
-        + facturas.map(f => `<option value="${escapeHtml(f.referencia_doc)}">${escapeHtml(f.referencia_doc)} — $${fmtVE(parseFloat(f.monto || 0))} — ${new Date(f.created_at).toLocaleDateString()}</option>`).join("")
+        + facturas.map(f => `<option value="${escapeHtml(f.referencia_doc)}">${escapeHtml(f.referencia_doc)} — $${fmtVE(parseFloat(f.monto || 0))} — ${fechaEmisionTxt(f.fecha_emision) ? "Emisión " + fechaEmisionTxt(f.fecha_emision) + " · Carga " + new Date(f.created_at).toLocaleDateString() : new Date(f.created_at).toLocaleDateString()}</option>`).join("")
         + `<option value="__otra__">Otra (escribir el número)</option>`;
       reiniciarSelectorFacturaAjuste();
     }
@@ -7401,6 +7401,20 @@
       document.getElementById("ec-aviso").textContent = ecEsRestringido() ? "Se muestran únicamente sus clientes." : "";
     }
 
+    // Fecha de emisión (AAAA-MM-DD) -> dd/mm/aaaa SIN pasar por Date (evita que la zona horaria la corra un día)
+    function fechaEmisionTxt(iso) {
+      const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || ""));
+      return m ? `${m[3]}/${m[2]}/${m[1]}` : "";
+    }
+    // Celda de fecha de un movimiento: en las FACTURAS con fecha_emision muestra la emisión y debajo la fecha de carga;
+    // en pagos, ajustes y facturas sin fecha_emision muestra solo la fecha de registro, como antes.
+    function celdaFechaMovimiento(m) {
+      const carga = m.created_at ? ecFecha(m.created_at) : "-";
+      const emis = m.tipo_movimiento === "FACTURA" ? fechaEmisionTxt(m.fecha_emision) : "";
+      if (!emis) return carga;
+      return `${emis}<div style="font-size: 0.72rem; font-weight: 400; color: var(--text-muted);">Carga: ${carga}</div>`;
+    }
+
     function ecFecha(valor) {
       const d = valor ? new Date(valor) : new Date();
       if (isNaN(d.getTime())) return "-";
@@ -7521,7 +7535,7 @@
       for (let desde = 0; desde < 20000; desde += PAGINA) {
         const { data, error } = await _supabase
           .from("historial_cuentas")
-          .select("tipo_movimiento, monto, signo, saldo_resultante, referencia_doc, observacion, created_at")
+          .select("tipo_movimiento, monto, signo, saldo_resultante, referencia_doc, observacion, created_at, fecha_emision")
           .eq("rif_cedula", cliente.rif_cedula)
           .order("created_at", { ascending: false })
           .order("id", { ascending: false })
@@ -7618,7 +7632,7 @@
         const saldo = parseFloat(m.saldo_resultante || 0);
         const colorSaldo = saldo > 0 ? "#dc2626" : (saldo < 0 ? "#16a34a" : "#475569");
         return `<tr>
-          <td style="white-space: nowrap;">${ecFecha(m.created_at)}</td>
+          <td style="white-space: nowrap;">${celdaFechaMovimiento(m)}</td>
           <td><strong style="color: ${colorMov};">${escapeHtml(ecEtiquetaMov(m.tipo_movimiento))}</strong></td>
           <td>${escapeHtml(m.referencia_doc || "-")}</td>
           <td style="text-align: right; font-weight: 700; color: ${colorMov}; white-space: nowrap;">${suma ? "+" : "-"} $${fmtVE(parseFloat(m.monto || 0))}</td>
@@ -7669,7 +7683,7 @@
       if (ultimos.length > 0) {
         msg += "*Últimos movimientos:*\n\n";
         ultimos.forEach((m, i) => {
-          msg += `${ecFecha(m.created_at)} · ${ecEtiquetaMov(m.tipo_movimiento)}${m.referencia_doc ? " " + m.referencia_doc : ""}: ${m.signo === "+" ? "+" : "-"}$${fmtVE(parseFloat(m.monto || 0))}`;
+          msg += `${(m.tipo_movimiento === "FACTURA" && fechaEmisionTxt(m.fecha_emision)) || ecFecha(m.created_at)} · ${ecEtiquetaMov(m.tipo_movimiento)}${m.referencia_doc ? " " + m.referencia_doc : ""}: ${m.signo === "+" ? "+" : "-"}$${fmtVE(parseFloat(m.monto || 0))}`;
           if (i < ultimos.length - 1) msg += "\n\n";
         });
         msg += "\n\n";
