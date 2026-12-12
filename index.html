@@ -1949,7 +1949,7 @@
               <input type="checkbox" id="perm-pagos_vendedor" style="width:auto; margin:0;"> Acceso a Pagos por Vendedor (totales aprobados y comisiones)
             </label>
             <label style="display:flex; align-items:center; gap:8px; font-size:0.85rem; margin:4px 0; cursor:pointer;">
-              <input type="checkbox" id="perm-ver_ordenes" style="width:auto; margin:0;"> Ver las órdenes de TODOS los vendedores (sin esto, un vendedor solo ve las suyas)
+              <input type="checkbox" id="perm-ver_ordenes" style="width:auto; margin:0;"> Acceso al módulo Órdenes Enviadas (ve las órdenes de TODOS los vendedores)
             </label>
             <p style="font-size:0.75rem; color:var(--text-muted); margin-top:6px;">Al cambiar el rol se cargan los valores por defecto de ese rol; puede ajustarlos antes de guardar. El usuario recibe los cambios en menos de un minuto.</p>
           </div>
@@ -2760,7 +2760,8 @@
       if (tienePermiso(u, "estado_cuenta")) lista.push("estado_cuenta");
       if (tienePermiso(u, "reporte_deuda")) lista.push("reporte_deuda");
       if (tienePermiso(u, "pagos_vendedor")) lista.push("pagos_vendedor");
-      if (tienePermiso(u, "ver_ordenes") || tienePermiso(u, "modulo_ordenes")) lista.push("historial_ordenes");
+      // Órdenes Enviadas: solo el Admin General o quien tenga activado "ver_ordenes" en el módulo Usuarios
+      if (tienePermiso(u, "ver_ordenes")) lista.push("historial_ordenes");
       if (esAdminGeneral(u)) lista.push("usuarios");
       if (esAdminGeneral(u)) lista.push("directorio");
       return lista;
@@ -3109,7 +3110,7 @@
       if (esAdminGeneral(u)) {
         return `<span class="admin-badge" style="background:#fef3c7; color:#92400e;">Todos los privilegios</span>`;
       }
-      const items = [["modulo_ordenes", "Órdenes"], ["modulo_pagos", "Pagos completo"], ["reportar_pagos", "Reporta pagos"], ["aprobar_pagos", "Aprueba pagos"], ["estado_cuenta", "Estado de cuenta"], ["reporte_deuda", "Reporte de deuda"], ["pagos_vendedor", "Pagos por vendedor"], ["ver_ordenes", "Ve todas las órdenes"]];
+      const items = [["modulo_ordenes", "Órdenes"], ["modulo_pagos", "Pagos completo"], ["reportar_pagos", "Reporta pagos"], ["aprobar_pagos", "Aprueba pagos"], ["estado_cuenta", "Estado de cuenta"], ["reporte_deuda", "Reporte de deuda"], ["pagos_vendedor", "Pagos por vendedor"], ["ver_ordenes", "Órdenes Enviadas"]];
       return items.map(([clave, texto]) => tienePermiso(u, clave)
         ? `<span class="admin-badge" style="background:#dcfce7; color:#15803d; margin:1px;">${texto}</span>`
         : `<span class="admin-badge" style="background:#f1f5f9; color:#94a3b8; margin:1px; text-decoration:line-through;">${texto}</span>`
