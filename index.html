@@ -4363,6 +4363,8 @@
             const totalNetoBs = c.totalNetoBs;
             const docFormateado = c.docFormateado;
             const fechaEmision = c.fechaEmision;
+            const conVenc = await hayColumnaVencimiento();
+            const fechaVenc = conVenc ? calcularVencimiento(fechaEmision) : null;
 
             const { data: existeDoc, error: errDoc } = await _supabase
               .from("historial_cuentas")
@@ -4377,7 +4379,7 @@
               if (!existeDoc[0].fecha_emision && fechaEmision) {
                 const { error: errFecha } = await _supabase
                   .from("historial_cuentas")
-                  .update({ fecha_emision: fechaEmision })
+                  .update({ fecha_emision: fechaEmision, ...(fechaVenc ? { fecha_vencimiento: fechaVenc } : {}) })
                   .eq("id", existeDoc[0].id);
                 if (!errFecha) fechasCompletadas++;
               }
@@ -4401,7 +4403,8 @@
               lote_importacion: loteImportacion,
               observacion: `Monto Bs: ${fmtVE(totalNetoBs)} | Tasa: ${tasa}`,
               creado_por: "admin",
-              fecha_emision: fechaEmision
+              fecha_emision: fechaEmision,
+              ...(fechaVenc ? { fecha_vencimiento: fechaVenc } : {})
             }]);
             if (errInsertFactura) {
               console.error("No se pudo guardar la factura " + docFormateado + ":", errInsertFactura);
@@ -6144,6 +6147,7 @@
           numeroDoc = String(numAuto);
         }
 
+        const vencFM = (esFM && await hayColumnaVencimiento()) ? calcularVencimiento(a.fecha_emision) : null;
         const { error: errHist } = await _supabase.from("historial_cuentas").insert([{
           rif_cedula: a.rif_cedula,
           tipo_movimiento: esFM ? "FACTURA" : a.tipo,
@@ -6152,6 +6156,7 @@
           saldo_resultante: nuevoSaldo,
           referencia_doc: numeroDoc,
           ...(esFM ? { fecha_emision: a.fecha_emision } : {}),
+          ...(vencFM ? { fecha_vencimiento: vencFM } : {}),
           observacion: detalle + " (aprobado por " + currentUser.usuario + ")",
           creado_por: currentUser.usuario
         }]);
@@ -6580,6 +6585,22 @@
     const COBRANZA_SOLO_HABILES = false;
     const COBRANZA_FERIADOS = [];   // solo se usa si COBRANZA_SOLO_HABILES es true
 
+    // Vencimiento guardado en cada factura (columna fecha_vencimiento de historial_cuentas).
+    // Se calcula UNA vez al registrar la factura (emisión + plazo vigente) y ya no cambia si luego se modifica el plazo.
+    // Si la columna todavía no existe en Supabase, la app sigue funcionando como antes (sin guardarla).
+    let _colVencimientoOk = false;
+    async function hayColumnaVencimiento() {
+      if (_colVencimientoOk) return true;
+      try {
+        const { error } = await _supabase.from("historial_cuentas").select("fecha_vencimiento").limit(1);
+        _colVencimientoOk = !error;
+      } catch (e) { _colVencimientoOk = false; }
+      return _colVencimientoOk;
+    }
+    function calcularVencimiento(emisionISO) {
+      return (emisionISO && /^\d{4}-\d{2}-\d{2}$/.test(emisionISO)) ? cobSumarDias(emisionISO, COBRANZA_PLAZO_DIAS) : null;
+    }
+
     function cobFechaDesdeISO(iso) { const p = iso.split("-").map(Number); return new Date(p[0], p[1] - 1, p[2], 12, 0, 0); }
     function cobISO(d) { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; }
     function cobFmt(iso) { const p = iso.split("-"); return `${p[2]}/${p[1]}/${p[0]}`; }
@@ -6625,12 +6646,15 @@
     async function rdCargarFacturas() {
       const rifs = rdClientes.filter(c => rdEstado(c.deuda) === "deuda").map(c => c.rif);
       const mapa = {};
+      const colsFac = (await hayColumnaVencimiento())
+        ? "rif_cedula, referencia_doc, monto, fecha_emision, fecha_vencimiento, created_at"
+        : "rif_cedula, referencia_doc, monto, fecha_emision, created_at";
       for (let i = 0; i < rifs.length; i += 80) {
         const lote = rifs.slice(i, i + 80);
         for (let desde = 0; ; desde += 1000) {
           const { data, error } = await _supabase
             .from("historial_cuentas")
-            .select("rif_cedula, referencia_doc, monto, fecha_emision, created_at")
+            .select(colsFac)
             .eq("tipo_movimiento", "FACTURA")
             .in("rif_cedula", lote)
             .order("created_at", { ascending: false })
@@ -6651,6 +6675,7 @@
         monto: Math.round(parseFloat(f.monto || 0) * 100) / 100,
         emision: f.fecha_emision || (f.created_at ? cobISO(new Date(f.created_at)) : null),
         aprox: !f.fecha_emision,
+        venc: f.fecha_vencimiento ? String(f.fecha_vencimiento).slice(0, 10) : null,
         creado: f.created_at || ""
       })).filter(f => f.emision);
       hechas.sort((a, b) => b.emision.localeCompare(a.emision) || String(b.creado).localeCompare(String(a.creado)));
@@ -6660,7 +6685,7 @@
       for (const f of hechas) {
         if (resto <= 0.004) break;
         const p = Math.min(f.monto, resto);
-        pendientes.push({ doc: f.doc, monto: f.monto, emision: f.emision, aprox: f.aprox, pendiente: Math.round(p * 100) / 100 });
+        pendientes.push({ doc: f.doc, monto: f.monto, emision: f.emision, aprox: f.aprox, venc: f.venc, pendiente: Math.round(p * 100) / 100 });
         resto = Math.round((resto - p) * 100) / 100;
       }
       return { facturas: pendientes, sinFactura: resto > 0.004 ? resto : 0 };
@@ -6672,7 +6697,7 @@
       rdListaFiltrada().filter(c => rdEstado(c.deuda) === "deuda").forEach(c => {
         const rep = rdRepartirDeuda(c);
         let facs = rep.facturas.map(f => {
-          const vence = cobSumarDias(f.emision, COBRANZA_PLAZO_DIAS);
+          const vence = f.venc || cobSumarDias(f.emision, COBRANZA_PLAZO_DIAS);   // usa el vencimiento guardado; si no hay, emisión + plazo general
           return Object.assign({}, f, { vence: vence, est: cobEstadoFactura(vence, hoy) });
         });
         facs.sort((a, b) => a.vence.localeCompare(b.vence) || a.emision.localeCompare(b.emision));
