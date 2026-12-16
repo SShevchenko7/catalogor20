@@ -11,6 +11,10 @@
   <!-- LIBRERÍA SHEETJS PARA LEER EXCEL EN EL NAVEGADOR -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 
+  <!-- LIBRERÍAS PARA GENERAR PDF (Supervisión por cliente) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.31/jspdf.plugin.autotable.min.js"></script>
+
   <!-- FONT AWESOME -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 
@@ -1139,6 +1143,11 @@
         <h3 id="menuTituloHistOrd" style="font-size: 1.1rem; color: var(--primary-color);">Órdenes Enviadas</h3>
         <span id="menuSubHistOrd" style="font-size: 0.8rem; color: var(--text-muted);">Pedidos enviados por los vendedores, con su detalle</span>
       </div>
+      <div class="admin-menu-card" id="menuCardSupervision" onclick="abrirModuloAdmin('supervision')" style="background: white; border: 1px solid var(--border-color); border-radius: 12px; padding: 2rem 1.5rem; cursor: pointer; box-shadow: 0 4px 12px rgba(0,0,0,0.05); display: none; flex-direction: column; align-items: center; gap: 1rem;">
+        <i class="fa-solid fa-route" style="font-size: 2.5rem; color: #7c3aed;"></i>
+        <h3 style="font-size: 1.1rem; color: var(--primary-color);">Supervisión</h3>
+        <span style="font-size: 0.8rem; color: var(--text-muted);">PDF con una hoja por cliente para sus visitas</span>
+      </div>
       <div class="admin-menu-card" id="menuCardUsuarios" onclick="abrirModuloAdmin('usuarios')" style="background: white; border: 1px solid var(--border-color); border-radius: 12px; padding: 2rem 1.5rem; cursor: pointer; box-shadow: 0 4px 12px rgba(0,0,0,0.05); display: flex; flex-direction: column; align-items: center; gap: 1rem;">
         <i class="fa-solid fa-users-gear" style="font-size: 2.5rem; color: var(--accent-color);"></i>
         <h3 style="font-size: 1.1rem; color: var(--primary-color);">Módulo de Usuarios</h3>
@@ -1618,6 +1627,25 @@
       </div>
 
       <!-- MÓDULO: ÓRDENES ENVIADAS -->
+      <div id="modulo-supervision" style="display: none;" class="admin-finance-card">
+        <div class="admin-finance-header">
+          <i class="fa-solid fa-route"></i> <span>Supervisión: PDF por cliente</span>
+        </div>
+        <div class="admin-section-box">
+          <p style="margin-bottom:0.8rem;">Genera un PDF con <strong>una hoja por cada cliente</strong> del vendedor (con deuda, pagos, compras, productos y una clasificación sugerida), incluidos los inactivos. Genérelo con conexión y guárdelo en el teléfono: después se abre sin internet.</p>
+          <div style="display:flex; flex-wrap:wrap; gap:0.75rem; align-items:flex-end; max-width:900px;">
+            <div style="flex:1 1 240px;"><label style="font-size:0.75rem; font-weight:600;">Vendedor</label>
+              <select id="sup-vendedor"><option value="">Seleccione...</option></select></div>
+            <div style="flex:1 1 190px;"><label style="font-size:0.75rem; font-weight:600;">Periodo de compras y facturación</label>
+              <select id="sup-periodo"><option value="0">Todo lo registrado</option><option value="90">Últimos 90 días</option><option value="30">Últimos 30 días</option></select></div>
+            <div style="flex:1 1 200px;"><label style="font-size:0.75rem; font-weight:600;">Solo un cliente (opcional)</label>
+              <input type="text" id="sup-cliente" placeholder="RIF o nombre" /></div>
+            <button type="button" id="sup-btn" class="principal" onclick="supGenerar()"><i class="fa-solid fa-file-pdf"></i> Generar PDF</button>
+          </div>
+          <p id="sup-estado" style="margin-top:0.8rem; font-size:0.85rem; color:var(--text-muted);"></p>
+        </div>
+      </div>
+
       <div id="modulo-historial-ordenes" style="display: none;" class="admin-finance-card">
         <div class="admin-finance-header">
           <i class="fa-solid fa-clipboard-list"></i> <span id="ho-titulo">Órdenes Enviadas</span>
@@ -1631,6 +1659,13 @@
             <div><label class="pv-lab">Cliente / RIF</label><input type="text" id="ho-buscar" placeholder="Buscar..." oninput="hoRender()"></div>
             <button type="button" class="principal" onclick="hoCargar()"><i class="fa-solid fa-magnifying-glass"></i> Consultar</button>
             <button type="button" class="excel" onclick="hoExcel()"><i class="fa-solid fa-file-excel"></i> Excel</button>
+          </div>
+          <div style="display:flex; flex-wrap:wrap; gap:0.4rem; align-items:center; margin-top:0.6rem;">
+            <span class="pv-lab" style="margin:0;">Rango rápido:</span>
+            <button type="button" onclick="hoRango('hoy')" style="padding:.4rem .8rem;border:1px solid #cbd5e1;border-radius:8px;font-weight:700;font-size:.8rem;cursor:pointer;background:#fff;color:#334155;">Hoy</button>
+            <button type="button" onclick="hoRango('ayer')" style="padding:.4rem .8rem;border:1px solid #cbd5e1;border-radius:8px;font-weight:700;font-size:.8rem;cursor:pointer;background:#fff;color:#334155;">Ayer</button>
+            <button type="button" onclick="hoRango('7dias')" style="padding:.4rem .8rem;border:1px solid #cbd5e1;border-radius:8px;font-weight:700;font-size:.8rem;cursor:pointer;background:#fff;color:#334155;">Últimos 7 días</button>
+            <button type="button" onclick="hoRango('mes')" style="padding:.4rem .8rem;border:1px solid #cbd5e1;border-radius:8px;font-weight:700;font-size:.8rem;cursor:pointer;background:#fff;color:#334155;">Este mes</button>
           </div>
           <div id="ho-estado" style="font-size:0.85rem; font-weight:700; margin:0.6rem 0;"></div>
           <div id="ho-contenido" style="overflow-x:auto;"></div>
@@ -2762,6 +2797,7 @@
       if (tienePermiso(u, "pagos_vendedor")) lista.push("pagos_vendedor");
       // Órdenes Enviadas: solo el Admin General o quien tenga activado "ver_ordenes" en el módulo Usuarios
       if (tienePermiso(u, "ver_ordenes")) lista.push("historial_ordenes");
+      if (esAdminGeneral(u)) lista.push("supervision");   // solo Admin General
       if (esAdminGeneral(u)) lista.push("usuarios");
       if (esAdminGeneral(u)) lista.push("directorio");
       return lista;
@@ -2775,7 +2811,7 @@
       const tRd = document.getElementById("menuTituloReporteDeuda"), sRd = document.getElementById("menuSubReporteDeuda");
       if (tRd) tRd.textContent = esVendedorRestringido() ? "Mi Cartera de Clientes" : "Reporte de Deuda";
       if (sRd) sRd.textContent = esVendedorRestringido() ? "Deudas y fechas de vencimiento de mis clientes" : "Deuda por vendedor y por zona, imprimir y Excel";
-      [["ordenes", "menuCardOrdenes"], ["pagos", "menuCardPagos"], ["estado_cuenta", "menuCardEstadoCuenta"], ["reporte_deuda", "menuCardReporteDeuda"], ["pagos_vendedor", "menuCardPagosVendedor"], ["historial_ordenes", "menuCardHistorialOrdenes"], ["usuarios", "menuCardUsuarios"], ["directorio", "menuCardDirectorio"]].forEach(([modulo, id]) => {
+      [["ordenes", "menuCardOrdenes"], ["pagos", "menuCardPagos"], ["estado_cuenta", "menuCardEstadoCuenta"], ["reporte_deuda", "menuCardReporteDeuda"], ["pagos_vendedor", "menuCardPagosVendedor"], ["historial_ordenes", "menuCardHistorialOrdenes"], ["supervision", "menuCardSupervision"], ["usuarios", "menuCardUsuarios"], ["directorio", "menuCardDirectorio"]].forEach(([modulo, id]) => {
         const el = document.getElementById(id);
         if (el) el.style.display = modulos.includes(modulo) ? "flex" : "none";
       });
@@ -2940,6 +2976,14 @@
         if (cartBar) cartBar.style.display = "none";
         if (btnVolver) btnVolver.style.display = mostrarVolver;
         hoIniciar();
+      } else if (modulo === 'supervision') {
+        if (appLayout) appLayout.style.display = "grid";
+        mostrarCatalogoAdmin(false);
+        if (moduloFinanzas) moduloFinanzas.style.display = "none";
+        ocultarEstadoCuenta();
+        if (cartBar) cartBar.style.display = "none";
+        if (btnVolver) btnVolver.style.display = mostrarVolver;
+        supIniciar();
       } else if (modulo === 'usuarios') {
         openAdminModal();
         if (menuAdmin) menuAdmin.style.display = "block";
@@ -7015,6 +7059,376 @@
     let hoOrdenes = [];
     function hoVeTodas() { return tienePermiso(currentUser, "ver_ordenes"); }
 
+    // ================= SUPERVISIÓN: PDF con una hoja por cliente (solo Admin General) =================
+    // Lee los datos una vez (con conexión), los calcula en el teléfono y genera un PDF que luego se abre sin internet.
+    const SUP_DIAS_INACTIVO = 45;      // días sin comprar ni facturar para considerar a un cliente inactivo
+    const SUP_MESES = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
+
+    function supDias(aISO, bISO) {
+      const f = s => { const p = s.split("-").map(Number); return Date.UTC(p[0], p[1] - 1, p[2]); };
+      return Math.round((f(bISO) - f(aISO)) / 86400000);
+    }
+    function supISO(v) { return v ? cobISO(new Date(v)) : null; }
+    function supR2(n) { return Math.round((Number(n) || 0) * 100) / 100; }
+    function supUSD(n) { return "$ " + fmtVE(n); }
+    function supCorto(s, n) { s = String(s == null ? "" : s).replace(/\s+/g, " ").trim(); return s.length > n ? s.slice(0, n - 1) + "…" : s; }
+    function supEstado(msg, esError) {
+      const el = document.getElementById("sup-estado");
+      if (el) { el.textContent = msg; el.style.color = esError ? "#dc2626" : "var(--text-muted)"; }
+    }
+
+    async function supIniciar() {
+      const el = document.getElementById("modulo-supervision");
+      if (el) el.style.display = "block";
+      const sel = document.getElementById("sup-vendedor");
+      if (!sel || sel.options.length > 1) return;
+      try {
+        supEstado("Cargando vendedores...");
+        const clientes = await leerTodosLosClientes("vendedor_email");
+        const { data: us } = await _supabase.from("usuarios").select("usuario, nombre_completo");
+        const nombres = {};
+        (us || []).forEach(u => { nombres[(u.usuario || "").trim()] = u.nombre_completo || u.usuario; });
+        const cuenta = {};
+        clientes.forEach(c => { const k = (c.vendedor_email || "").trim(); if (k) cuenta[k] = (cuenta[k] || 0) + 1; });
+        Object.keys(cuenta).sort().forEach(k => {
+          const o = document.createElement("option");
+          o.value = k; o.dataset.nombre = nombres[k] || k;
+          o.textContent = `${nombres[k] || k} (${cuenta[k]} clientes)`;
+          sel.appendChild(o);
+        });
+        supEstado("");
+      } catch (e) { supEstado("No se pudo cargar la lista de vendedores: " + (e.message || e), true); }
+    }
+
+    // Lectura paginada (Supabase devuelve máximo 1000 filas por consulta), en lotes de valores
+    async function supLeer(tabla, cols, campoIn, valores) {
+      const out = [];
+      for (let i = 0; i < valores.length; i += 80) {
+        const lote = valores.slice(i, i + 80);
+        for (let d = 0; ; d += 1000) {
+          const { data, error } = await _supabase.from(tabla).select(cols).in(campoIn, lote).order("id", { ascending: true }).range(d, d + 999);
+          if (error) throw error;
+          out.push(...(data || []));
+          if (!data || data.length < 1000) break;
+        }
+      }
+      return out;
+    }
+
+    async function supCargarDatos(vend) {
+      supEstado("Leyendo clientes...");
+      let cl = await leerTodosLosClientes("rif_cedula, nombre, telefono, direccion, sector, vendedor_email, deuda_actual");
+      cl = cl.filter(c => mismoUsuario(c.vendedor_email, vend));
+      const rifs = cl.map(c => c.rif_cedula);
+      const conVenc = await hayColumnaVencimiento();
+      supEstado(`Leyendo facturas y pagos de ${cl.length} clientes...`);
+      const mov = await supLeer("historial_cuentas", "rif_cedula, tipo_movimiento, monto, signo, referencia_doc, fecha_emision, created_at" + (conVenc ? ", fecha_vencimiento" : ""), "rif_cedula", rifs);
+      const pagos = await supLeer("pagos_registrados", "rif_cedula, numero_referencia, monto, estado, fecha_pago, descuento_pronto_pago", "rif_cedula", rifs);
+      supEstado("Leyendo órdenes y productos...");
+      const ords = await supLeer("historial_ordenes", "id, rif_cedula, total, created_at", "rif_cedula", rifs);
+      const detalle = await supLeer("detalle_historial_ordenes", "orden_id, nombre_producto, modo, cantidad, unidades_por_caja, subtotal", "orden_id", ords.map(o => o.id));
+      return { cl, mov, pagos, ords, detalle };
+    }
+
+    // Calcula las estadísticas de cada cliente. desdeISO = inicio del periodo (null = todo lo registrado)
+    function supCalcular(datos, desdeISO, hoy) {
+      const agrupar = arr => { const m = {}; arr.forEach(x => { (m[x.rif_cedula] = m[x.rif_cedula] || []).push(x); }); return m; };
+      const gMov = agrupar(datos.mov), gPag = agrupar(datos.pagos), gOrd = agrupar(datos.ords);
+      const detPorOrden = {};
+      datos.detalle.forEach(d => { (detPorOrden[d.orden_id] = detPorOrden[d.orden_id] || []).push(d); });
+
+      const items = datos.cl.map(c => {
+        const rif = c.rif_cedula, deuda = supR2(c.deuda_actual), m = gMov[rif] || [], pg = gPag[rif] || [];
+        // Facturas
+        const facs = m.filter(x => x.tipo_movimiento === "FACTURA").map(f => {
+          const emision = f.fecha_emision ? String(f.fecha_emision).slice(0, 10) : supISO(f.created_at);
+          const venc = f.fecha_vencimiento ? String(f.fecha_vencimiento).slice(0, 10) : (emision ? cobSumarDias(emision, COBRANZA_PLAZO_DIAS) : null);
+          return { doc: f.referencia_doc || "S/N", monto: supR2(f.monto), emision, venc, creado: f.created_at || "" };
+        }).filter(f => f.emision && f.venc).sort((a, b) => a.emision.localeCompare(b.emision) || a.creado.localeCompare(b.creado));
+        facs.forEach((f, i) => { f.idx = i; });
+        // Deuda pendiente: se reparte sobre las facturas más recientes (igual que el Reporte de Deuda)
+        let resto = deuda; const pend = [];
+        for (let i = facs.length - 1; i >= 0 && resto > 0.004; i--) {
+          const p = Math.min(facs[i].monto, resto);
+          pend.push(Object.assign({}, facs[i], { pendiente: supR2(p), est: cobEstadoFactura(facs[i].venc, hoy) }));
+          resto = supR2(resto - p);
+        }
+        pend.sort((a, b) => a.venc.localeCompare(b.venc));
+        const sinFactura = resto > 0.004 ? resto : 0;
+        const vencidas = pend.filter(f => f.est.clave === "vencida");
+        const vencida = supR2(vencidas.reduce((s, f) => s + f.pendiente, 0));
+        const maxAtraso = vencidas.reduce((mx, f) => Math.max(mx, f.est.dias), 0);
+
+        const ultFacs = facs.slice(-8).reverse().map(f => {
+          const p = pend.find(x => x.idx === f.idx);
+          let estado;
+          if (!p) estado = "Pagada";
+          else if (p.pendiente < f.monto - 0.004) estado = `Parcial · falta ${supUSD(p.pendiente)}`;
+          else estado = cobEtiquetaEstado(p.est).texto;
+          return { doc: f.doc, emision: f.emision, venc: f.venc, monto: f.monto, estado };
+        });
+
+        // Cumplimiento (estimado): los créditos se aplican a las facturas más antiguas primero
+        const creditos = m.filter(x => x.signo === "-").map(x => {
+          const ref = String(x.referencia_doc || "").trim();
+          const pr = (x.tipo_movimiento === "PAGO" && ref) ? pg.find(p => p.estado === "aprobado" && String(p.numero_referencia || "").trim() === ref) : null;
+          return { fecha: (pr && pr.fecha_pago) ? String(pr.fecha_pago).slice(0, 10) : supISO(x.created_at), monto: supR2(x.monto) };
+        }).filter(x => x.fecha).sort((a, b) => a.fecha.localeCompare(b.fecha));
+        const pagadas = []; let ci = 0, disp = creditos.length ? creditos[0].monto : 0;
+        for (const f of facs) {
+          let falta = f.monto, fin = null;
+          while (falta > 0.004 && ci < creditos.length) {
+            const u = Math.min(falta, disp); falta -= u; disp -= u; fin = creditos[ci].fecha;
+            if (disp <= 0.004) { ci++; disp = ci < creditos.length ? creditos[ci].monto : 0; }
+          }
+          if (falta <= 0.004 && fin) pagadas.push({ dias: Math.max(0, supDias(f.emision, fin)), aTiempo: fin <= f.venc }); else break;
+        }
+        const pctATiempo = pagadas.length ? Math.round(100 * pagadas.filter(p => p.aTiempo).length / pagadas.length) : null;
+        const diasPago = pagadas.length ? Math.round(pagadas.reduce((s, p) => s + p.dias, 0) / pagadas.length) : null;
+
+        // Últimos pagos aprobados
+        const ultPagos = pg.filter(p => p.estado === "aprobado" && p.fecha_pago).sort((a, b) => String(b.fecha_pago).localeCompare(String(a.fecha_pago))).slice(0, 4)
+          .map(p => ({ fecha: String(p.fecha_pago).slice(0, 10), monto: supR2(p.monto), ref: p.numero_referencia || "", pp: !!p.descuento_pronto_pago }));
+
+        // Facturado en el periodo
+        const facPeriodo = facs.filter(f => !desdeISO || f.emision >= desdeISO);
+        const facturado = supR2(facPeriodo.reduce((s, f) => s + f.monto, 0));
+        const meses = desdeISO ? Math.max(1, supDias(desdeISO, hoy) / 30) : (facs.length ? Math.max(1, supDias(facs[0].emision, hoy) / 30) : 1);
+
+        // Órdenes (solo las que tienen productos)
+        const todas = (gOrd[rif] || []).filter(o => detPorOrden[o.id]).map(o => Object.assign({}, o, { dia: supISO(o.created_at) })).sort((a, b) => a.dia.localeCompare(b.dia));
+        const enPer = todas.filter(o => !desdeISO || o.dia >= desdeISO);
+        const totOrd = supR2(enPer.reduce((s, o) => s + (Number(o.total) || 0), 0));
+        const ultOrden = todas.length ? todas[todas.length - 1].dia : null;
+        const frecuencia = todas.length >= 2 ? Math.round(supDias(todas[0].dia, ultOrden) / (todas.length - 1)) : null;
+        const porMes = {};
+        enPer.forEach(o => { const k = o.dia.slice(0, 7); porMes[k] = porMes[k] || { n: 0, tot: 0 }; porMes[k].n++; porMes[k].tot += Number(o.total) || 0; });
+        const meses6 = Object.keys(porMes).sort().reverse().slice(0, 5).map(k => ({ mes: `${SUP_MESES[Number(k.slice(5)) - 1]} ${k.slice(0, 4)}`, n: porMes[k].n, tot: supR2(porMes[k].tot) }));
+        const prods = {};
+        enPer.forEach(o => (detPorOrden[o.id] || []).forEach(d => {
+          const k = String(d.nombre_producto || "").trim() || "(sin nombre)";
+          const p = prods[k] = prods[k] || { nombre: k, ordenes: new Set(), unid: 0, monto: 0, ultimo: "" };
+          p.ordenes.add(o.id);
+          p.unid += d.modo === "CAJA" ? (Number(d.cantidad) || 0) * (Number(d.unidades_por_caja) || 1) : (Number(d.cantidad) || 0);
+          p.monto += Number(d.subtotal) || 0;
+          if (o.dia > p.ultimo) p.ultimo = o.dia;
+        }));
+        const topProd = Object.values(prods).sort((a, b) => b.monto - a.monto).slice(0, 6).map(p => ({ nombre: p.nombre, veces: p.ordenes.size, unid: p.unid, monto: supR2(p.monto), ultimo: p.ultimo }));
+
+        const ultFactura = facs.length ? facs[facs.length - 1].emision : null;
+        const ultActividad = [ultOrden, ultFactura].filter(Boolean).sort().pop() || null;
+        return {
+          ultFacs, nFacTotal: facs.length, c, rif, nombre: c.nombre || "(sin nombre)", zona: (c.sector || "").trim() || "Sin zona", deuda, vencida, maxAtraso, pend, sinFactura,
+          pctATiempo, diasPago, pagadas: pagadas.length, ultPagos, facturado, factMes: facturado / meses, nFacs: facPeriodo.length,
+          nOrd: enPer.length, totOrd, ticket: enPer.length ? supR2(totOrd / enPer.length) : 0, ultOrden, frecuencia, meses6, topProd, ultActividad,
+          diasInact: ultActividad ? supDias(ultActividad, hoy) : null, hayDatos: !!(todas.length || facs.length)
+        };
+      });
+      const pos = items.map(i => i.factMes).filter(v => v > 0).sort((a, b) => a - b);
+      const mediana = pos.length ? pos[Math.floor(pos.length / 2)] : 0;
+      items.forEach(i => { i.clase = supClasificar(i, mediana); });
+      return items;
+    }
+
+    function supClasificar(s, mediana) {
+      if (!s.hayDatos) return { c: "Sin movimientos", t: "Sin movimientos registrados", sug: "Verificar si el cliente sigue activo y qué le impide comprar.", rgb: [100, 116, 139] };
+      if (s.diasInact !== null && s.diasInact >= SUP_DIAS_INACTIVO) {
+        return s.deuda > 0.004
+          ? { c: "En riesgo", t: `En riesgo: inactivo con deuda (${s.diasInact} días sin actividad)`, sug: "Priorizar la visita: gestionar el cobro y conocer el motivo. Sin descuentos hasta regularizar.", rgb: [185, 28, 28] }
+          : { c: "Inactivo", t: `Inactivo (${s.diasInact} días sin comprar ni facturar)`, sug: "Visita de recuperación: conocer el motivo y ofrecer condiciones para reactivarlo.", rgb: [217, 119, 6] };
+      }
+      if (s.vencida > 0.004 || (s.pctATiempo !== null && s.pctATiempo < 60)) {
+        return { c: "Paga tarde", t: "Paga con retraso", sug: "Condicionar cualquier oferta al cumplimiento del pago dentro del plazo.", rgb: [217, 119, 6] };
+      }
+      if (s.factMes >= mediana) return { c: "Estrella", t: "Cliente estrella: cumple y compra bien", sug: "Candidato a mejores condiciones por cumplimiento y volumen.", rgb: [22, 163, 74] };
+      return { c: "Cumple, compra poco", t: "Cumple, pero compra poco", sug: "Oportunidad: ofrecer un incentivo para aumentar el volumen de sus pedidos.", rgb: [37, 99, 235] };
+    }
+
+    // ---------- PDF ----------
+    function supKpi(doc, x, y, w, etiqueta, valor, sub, rgb) {
+      doc.setDrawColor(203, 213, 225); doc.setFillColor(248, 250, 252); doc.roundedRect(x, y, w, 15, 1.5, 1.5, "FD");
+      doc.setFont("helvetica", "normal"); doc.setFontSize(7); doc.setTextColor(100, 116, 139); doc.text(etiqueta, x + 2, y + 4);
+      doc.setFont("helvetica", "bold"); doc.setFontSize(11); doc.setTextColor(rgb[0], rgb[1], rgb[2]); doc.text(String(valor), x + 2, y + 10);
+      if (sub) { doc.setFont("helvetica", "normal"); doc.setFontSize(6.5); doc.setTextColor(100, 116, 139); doc.text(supCorto(sub, 34), x + 2, y + 13.5); }
+    }
+
+    function supTablaPdf(doc, opts) {
+      doc.autoTable(Object.assign({
+        theme: "grid", margin: { left: 12, right: 12, bottom: 18 },
+        styles: { fontSize: 7.5, cellPadding: 1, lineColor: [226, 232, 240], lineWidth: 0.1, textColor: [30, 41, 59], overflow: "ellipsize" },
+        headStyles: { fillColor: [226, 232, 240], textColor: [30, 41, 59], fontStyle: "bold" }
+      }, opts));
+      return doc.lastAutoTable.finalY;
+    }
+
+    function supTitulo(doc, txt, x, y) { doc.setFont("helvetica", "bold"); doc.setFontSize(9); doc.setTextColor(30, 41, 59); doc.text(txt, x, y); }
+
+    function supPaginaCliente(doc, it, hoy) {
+      const W = 210, H = 297, M = 12, c = it.c;
+      doc.setFillColor(30, 41, 59); doc.rect(0, 0, W, 31, "F");
+      doc.setTextColor(255, 255, 255); doc.setFont("helvetica", "bold"); doc.setFontSize(13);
+      doc.text(doc.splitTextToSize(it.nombre, W - 2 * M).slice(0, 2), M, 10);
+      doc.setFont("helvetica", "normal"); doc.setFontSize(8.5);
+      doc.text(supCorto(`RIF: ${it.rif}   |   Zona: ${it.zona}   |   Tel: ${c.telefono || "-"}`, 110), M, 22);
+      doc.text(supCorto(`Dirección: ${c.direccion || "-"}`, 120), M, 27);
+
+      const k = it.clase;
+      doc.setFillColor(k.rgb[0], k.rgb[1], k.rgb[2]); doc.roundedRect(M, 34, W - 2 * M, 12, 1.5, 1.5, "F");
+      doc.setTextColor(255, 255, 255); doc.setFont("helvetica", "bold"); doc.setFontSize(9.5); doc.text(supCorto(k.t, 95), M + 3, 39.5);
+      doc.setFont("helvetica", "normal"); doc.setFontSize(8); doc.text(supCorto(k.sug, 120), M + 3, 44);
+
+      const w = (W - 2 * M - 9) / 4, g = 3, rojo = [185, 28, 28], gris = [30, 41, 59], verde = [22, 101, 52];
+      const x = i => M + i * (w + g);
+      if (it.deuda < -0.004) supKpi(doc, x(0), 49, w, "SALDO A FAVOR", supUSD(-it.deuda), "el cliente pagó de más", [37, 99, 235]);
+      else supKpi(doc, x(0), 49, w, "DEUDA ACTUAL", supUSD(it.deuda), it.sinFactura > 0 ? `incl. ${supUSD(it.sinFactura)} sin factura` : `${it.pend.length} factura(s) pendiente(s)`, it.deuda > 0.004 ? rojo : verde);
+      supKpi(doc, x(1), 49, w, "DEUDA VENCIDA", supUSD(it.vencida), it.vencida > 0 ? `hasta ${it.maxAtraso} día(s) de atraso` : "sin vencidas", it.vencida > 0 ? rojo : verde);
+      supKpi(doc, x(2), 49, w, "FACTURADO EN EL PERIODO", supUSD(it.facturado), `${it.nFacs} factura(s)`, gris);
+      supKpi(doc, x(3), 49, w, "PAGADAS A TIEMPO", it.pctATiempo === null ? "s/d" : it.pctATiempo + "%", it.diasPago === null ? "sin facturas pagadas" : `paga en ${it.diasPago} días (prom.)`, it.pctATiempo === null ? gris : (it.pctATiempo >= 80 ? verde : rojo));
+      supKpi(doc, x(0), 66, w, "ÓRDENES EN EL PERIODO", String(it.nOrd), supUSD(it.totOrd), gris);
+      supKpi(doc, x(1), 66, w, "TICKET PROMEDIO", supUSD(it.ticket), "por orden", gris);
+      supKpi(doc, x(2), 66, w, "ÚLTIMA ORDEN", it.ultOrden ? cobFmt(it.ultOrden) : "s/d", it.ultOrden ? `hace ${supDias(it.ultOrden, hoy)} día(s)` : "sin órdenes registradas", gris);
+      supKpi(doc, x(3), 66, w, "COMPRA CADA", it.frecuencia === null ? "s/d" : it.frecuencia + " días", "según sus órdenes", gris);
+
+      // Facturas pendientes
+      supTitulo(doc, "Facturas pendientes de pago", M, 86);
+      let filas = it.pend.slice(0, 6).map(f => [f.doc, cobFmt(f.emision), cobFmt(f.venc), supUSD(f.monto), supUSD(f.pendiente), cobEtiquetaEstado(f.est).texto]);
+      if (it.pend.length > 6) filas.push([`... y ${it.pend.length - 6} más`, "", "", "", supUSD(it.pend.slice(6).reduce((s, f) => s + f.pendiente, 0)), "Ver detalle en la hoja siguiente"]);
+      else if (it.sinFactura > 0) filas.push(["Saldo anterior sin factura", "", "", "", supUSD(it.sinFactura), "Sin fecha"]);
+      let y = filas.length
+        ? supTablaPdf(doc, { startY: 88, head: [["Factura", "Emisión", "Vence", "Monto", "Pendiente", "Estado"]], body: filas,
+            columnStyles: { 3: { halign: "right" }, 4: { halign: "right" } } })
+        : (doc.setFont("helvetica", "normal"), doc.setFontSize(8), doc.setTextColor(22, 101, 52), doc.text("Sin facturas pendientes.", M, 91), 93);
+
+      // Pagos | Órdenes por mes
+      y += 5; const mitad = (W - 2 * M - 6) / 2;
+      supTitulo(doc, "Últimos pagos", M, y); supTitulo(doc, "Órdenes por mes", M + mitad + 6, y);
+      const yA = supTablaPdf(doc, { startY: y + 2, margin: { left: M, right: W - M - mitad, bottom: 18 }, head: [["Fecha", "Monto", "Referencia", "P. pronto"]],
+        body: it.ultPagos.length ? it.ultPagos.map(p => [cobFmt(p.fecha), supUSD(p.monto), supCorto(p.ref, 14), p.pp ? "Sí" : "No"]) : [["Sin pagos registrados", "", "", ""]],
+        columnStyles: { 1: { halign: "right" } } });
+      const yB = supTablaPdf(doc, { startY: y + 2, margin: { left: M + mitad + 6, right: M, bottom: 18 }, head: [["Mes", "Órdenes", "Monto"]],
+        body: it.meses6.length ? it.meses6.map(m => [m.mes, m.n, supUSD(m.tot)]) : [["Sin órdenes en el periodo", "", ""]],
+        columnStyles: { 1: { halign: "center" }, 2: { halign: "right" } } });
+
+      // Productos
+      y = Math.max(yA, yB) + 5;
+      supTitulo(doc, "Productos más pedidos en el periodo", M, y);
+      y = supTablaPdf(doc, { startY: y + 2, head: [["Producto", "Veces", "Unidades", "Monto", "Último pedido"]],
+        body: it.topProd.length ? it.topProd.map(p => [supCorto(p.nombre, 60), p.veces, p.unid, supUSD(p.monto), cobFmt(p.ultimo)]) : [["Sin productos pedidos en el periodo", "", "", "", ""]],
+        columnStyles: { 0: { cellWidth: 92 }, 1: { halign: "center" }, 2: { halign: "center" }, 3: { halign: "right" } } });
+
+      // Últimas facturas emitidas (pagadas o no)
+      y += 5;
+      supTitulo(doc, `Últimas facturas emitidas (${Math.min(8, it.nFacTotal)} de ${it.nFacTotal})`, M, y);
+      y = supTablaPdf(doc, { startY: y + 2, head: [["Factura", "Emisión", "Vence", "Monto", "Estado"]],
+        body: it.ultFacs.length ? it.ultFacs.map(f => [f.doc, cobFmt(f.emision), cobFmt(f.venc), supUSD(f.monto), f.estado]) : [["Sin facturas cargadas", "", "", "", ""]],
+        columnStyles: { 3: { halign: "right" }, 4: { cellWidth: 70 } } });
+
+      // Notas de la visita
+      y += 5;
+      if (H - 16 - y >= 22) {
+        supTitulo(doc, "Notas de la visita / oferta acordada", M, y);
+        doc.setDrawColor(148, 163, 184); doc.setLineWidth(0.2);
+        for (let ly = y + 8; ly < H - 16; ly += 7) doc.line(M, ly, W - M, ly);
+      }
+    }
+
+    const SUP_FILAS_DETALLE = 40;
+    function supPaginasCliente(it) {
+      return 1 + (it.pend.length > 6 ? Math.ceil((it.pend.length + (it.sinFactura > 0 ? 1 : 0)) / SUP_FILAS_DETALLE) : 0);
+    }
+    // Hoja(s) adicionales con TODAS las facturas pendientes (solo si pasan de 6)
+    function supPaginaDetalle(doc, it, parte, partes) {
+      const W = 210, M = 12;
+      doc.setFillColor(30, 41, 59); doc.rect(0, 0, W, 20, "F");
+      doc.setTextColor(255, 255, 255); doc.setFont("helvetica", "bold"); doc.setFontSize(11);
+      doc.text(supCorto(it.nombre, 70), M, 9);
+      doc.setFont("helvetica", "normal"); doc.setFontSize(8.5);
+      doc.text(`Facturas pendientes de pago, detalle completo (parte ${parte} de ${partes})   |   RIF: ${it.rif}`, M, 15.5);
+      const filas = it.pend.map(f => [f.doc, cobFmt(f.emision), cobFmt(f.venc), supUSD(f.monto), supUSD(f.pendiente), cobEtiquetaEstado(f.est).texto]);
+      if (it.sinFactura > 0) filas.push(["Saldo anterior sin factura", "", "", "", supUSD(it.sinFactura), "Sin fecha"]);
+      const trozo = filas.slice((parte - 1) * SUP_FILAS_DETALLE, parte * SUP_FILAS_DETALLE);
+      if (parte === partes) trozo.push(["TOTAL PENDIENTE", "", "", "", supUSD(it.deuda), ""]);
+      supTablaPdf(doc, { startY: 24, head: [["Factura", "Emisión", "Vence", "Monto", "Pendiente", "Estado"]], body: trozo,
+        columnStyles: { 3: { halign: "right" }, 4: { halign: "right" } },
+        didParseCell: d => { if (d.section === "body" && String(d.row.raw[0]) === "TOTAL PENDIENTE") d.cell.styles.fontStyle = "bold"; } });
+    }
+
+    function supPortada(doc, ctx, items, idxPages) {
+      const W = 210, M = 12;
+      doc.setTextColor(30, 41, 59); doc.setFont("helvetica", "bold"); doc.setFontSize(17); doc.text("Informe de Supervisión por Cliente", M, 17);
+      doc.setFont("helvetica", "normal"); doc.setFontSize(10);
+      doc.text(`Vendedor: ${ctx.vendedor}`, M, 24); doc.text(`Generado: ${ctx.fechaHora}   |   Periodo: ${ctx.periodoTxt}`, M, 29.5);
+      const deuda = items.reduce((s, i) => s + Math.max(0, i.deuda), 0), venc = items.reduce((s, i) => s + i.vencida, 0);
+      const favor = items.filter(i => i.deuda < -0.004);
+      const cnt = t => items.filter(i => i.clase.c === t).length;
+      doc.text(`Clientes: ${items.length}   |   Con deuda: ${items.filter(i => i.deuda > 0.004).length}   |   Deuda total: ${supUSD(deuda)}   |   Vencida: ${supUSD(venc)}`, M, 35.5);
+      doc.text(`Estrella: ${cnt("Estrella")}   Cumple, compra poco: ${cnt("Cumple, compra poco")}   Pagan tarde: ${cnt("Paga tarde")}   Inactivos: ${cnt("Inactivo")}   En riesgo: ${cnt("En riesgo")}   Sin movimientos: ${cnt("Sin movimientos")}`, M, 41);
+      doc.text(`Con saldo a favor: ${favor.length}   |   Total a favor: ${supUSD(favor.reduce((s, i) => s - i.deuda, 0))}  (no se suma a la deuda total)`, M, 46.5);
+      doc.setFontSize(7.5); doc.setTextColor(100, 116, 139);
+      doc.text("Datos al momento de generar el PDF. Toque un cliente de la lista para ir a su hoja.", M, 51);
+      supTablaPdf(doc, {
+        startY: 54, head: [["Zona", "Cliente", "Deuda", "Vencida", "Últ. orden", "Estado", "Pág."]],
+        body: items.map(i => [supCorto(i.zona, 20), supCorto(i.nombre, 40), i.deuda < -0.004 ? `A favor ${supUSD(-i.deuda)}` : supUSD(i.deuda), supUSD(i.vencida), i.ultOrden ? cobFmt(i.ultOrden) : "-", i.clase.c, i.pagina]),
+        styles: { fontSize: 7, cellPadding: 0.9, lineColor: [226, 232, 240], lineWidth: 0.1, textColor: [30, 41, 59], overflow: "ellipsize" },
+        columnStyles: { 0: { cellWidth: 28 }, 1: { cellWidth: 52 }, 2: { halign: "right", cellWidth: 26 }, 3: { halign: "right", cellWidth: 18 }, 4: { cellWidth: 19 }, 5: { cellWidth: 32 }, 6: { halign: "center", cellWidth: 11 } },
+        didDrawCell: d => { if (d.section === "body" && items[d.row.index]) doc.link(d.cell.x, d.cell.y, d.cell.width, d.cell.height, { pageNumber: items[d.row.index].pagina }); }
+      });
+    }
+
+    function supCrearPdf(jsPDF, ctx, items) {
+      // Pasada 1: se cuentan las páginas de la portada/índice para saber en qué página cae cada cliente
+      const prueba = new jsPDF({ unit: "mm", format: "a4" });
+      items.forEach((i, n) => { i.pagina = 99 + n; });
+      supPortada(prueba, ctx, items, 0);
+      const idx = prueba.getNumberOfPages();
+      let pg = idx + 1;
+      items.forEach(i => { i.pagina = pg; pg += supPaginasCliente(i); });
+
+      const doc = new jsPDF({ unit: "mm", format: "a4" });
+      supPortada(doc, ctx, items, idx);
+      items.forEach(it => {
+        doc.addPage();
+        const inicio = doc.getNumberOfPages(), n = supPaginasCliente(it);
+        supPaginaCliente(doc, it, ctx.hoy);
+        while (doc.getNumberOfPages() > inicio) doc.deletePage(doc.getNumberOfPages());   // protege la numeración si algo desbordara
+        for (let k = 2; k <= n; k++) { doc.addPage(); supPaginaDetalle(doc, it, k - 1, n - 1); }
+        while (doc.getNumberOfPages() > inicio + n - 1) doc.deletePage(doc.getNumberOfPages());
+        doc.setPage(inicio + n - 1);
+      });
+      const total = doc.getNumberOfPages();
+      for (let p = 1; p <= total; p++) {
+        doc.setPage(p); doc.setFont("helvetica", "normal"); doc.setFontSize(7); doc.setTextColor(100, 116, 139);
+        doc.text(`${ctx.vendedor}  |  Generado ${ctx.fechaHora}  |  Página ${p} de ${total}`, 12, 292);
+      }
+      return doc;
+    }
+
+    async function supGenerar() {
+      const sel = document.getElementById("sup-vendedor"), btn = document.getElementById("sup-btn");
+      if (!currentUser || !esAdminGeneral(currentUser)) return;
+      if (!sel || !sel.value) { supEstado("Seleccione un vendedor.", true); return; }
+      if (!(window.jspdf && window.jspdf.jsPDF)) { supEstado("No se cargó la librería de PDF. Revise su conexión y recargue la app.", true); return; }
+      const dias = parseInt(document.getElementById("sup-periodo").value, 10) || 0;
+      const filtro = (document.getElementById("sup-cliente").value || "").trim().toLowerCase();
+      const hoy = cobHoyISO();
+      const desde = dias ? cobISO(new Date(Date.now() - dias * 86400000)) : null;
+      btn.disabled = true;
+      try {
+        const datos = await supCargarDatos(sel.value);
+        if (filtro) datos.cl = datos.cl.filter(c => String(c.nombre || "").toLowerCase().includes(filtro) || String(c.rif_cedula || "").toLowerCase().includes(filtro));
+        if (!datos.cl.length) { supEstado("No hay clientes que coincidan.", true); return; }
+        supEstado("Calculando estadísticas...");
+        const items = supCalcular(datos, desde, hoy).sort((a, b) => a.zona.localeCompare(b.zona, "es") || a.nombre.localeCompare(b.nombre, "es"));
+        supEstado(`Generando PDF de ${items.length} clientes...`);
+        await new Promise(r => setTimeout(r, 30));
+        const ctx = { vendedor: sel.options[sel.selectedIndex].dataset.nombre || sel.value, hoy, fechaHora: new Date().toLocaleString("es-VE"), periodoTxt: dias ? `últimos ${dias} días` : "todo lo registrado" };
+        const doc = supCrearPdf(window.jspdf.jsPDF, ctx, items);
+        doc.save(`Supervision_${ctx.vendedor.replace(/[^A-Za-z0-9]+/g, "_")}_${hoy}.pdf`);
+        supEstado(`PDF generado: ${items.length} clientes. Guárdelo en el teléfono para verlo sin internet.`);
+      } catch (e) { console.error(e); supEstado("Error al generar el PDF: " + (e.message || e), true); }
+      finally { btn.disabled = false; }
+    }
+
     function hoIniciar() {
       if (!currentUser) return;
       const el = document.getElementById("modulo-historial-ordenes");
@@ -7023,7 +7437,23 @@
       document.getElementById("ho-titulo").textContent = todas ? "Órdenes Enviadas" : "Mis Órdenes Enviadas";
       document.getElementById("ho-vendedor-grupo").style.display = todas ? "" : "none";
       const d = document.getElementById("ho-desde"), h = document.getElementById("ho-hasta");
-      if (!d.value) { const hoy = new Date(); h.value = hoy.toLocaleDateString("en-CA"); d.value = new Date(hoy.getFullYear(), hoy.getMonth(), 1).toLocaleDateString("en-CA"); }
+      // Al entrar siempre se parte de HOY: no se cargan órdenes antiguas que no hacen falta en el momento.
+      // Para ver otros días se usa el rango rápido o las fechas Desde/Hasta con el botón Consultar.
+      const hoy = new Date().toLocaleDateString("en-CA");
+      d.value = hoy; h.value = hoy;
+      hoCargar();
+    }
+
+    // Rangos rápidos del módulo Órdenes Enviadas
+    function hoRango(tipo) {
+      const f = (dt) => dt.toLocaleDateString("en-CA");
+      const hoy = new Date();
+      let desde = hoy, hasta = hoy;
+      if (tipo === "ayer") { desde = hasta = new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate() - 1); }
+      else if (tipo === "7dias") { desde = new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate() - 6); }
+      else if (tipo === "mes") { desde = new Date(hoy.getFullYear(), hoy.getMonth(), 1); }
+      document.getElementById("ho-desde").value = f(desde);
+      document.getElementById("ho-hasta").value = f(hasta);
       hoCargar();
     }
 
@@ -7387,6 +7817,8 @@
       if (pv) pv.style.display = "none";
       const ho = document.getElementById("modulo-historial-ordenes");
       if (ho) ho.style.display = "none";
+      const sp = document.getElementById("modulo-supervision");
+      if (sp) sp.style.display = "none";
     }
 
     function iniciarEstadoCuenta() {
