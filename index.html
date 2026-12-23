@@ -1404,6 +1404,11 @@
                 <option value="rechazado">Rechazado</option>
               </select>
             </div>
+            <div><label>Vendedor</label>
+              <select id="hp-vendedor">
+                <option value="">Todos</option>
+              </select>
+            </div>
             <button type="button" class="fh-aplicar" onclick="cargarHistorialPagos()"><i class="fa-solid fa-filter"></i> Filtrar</button>
             <div><label>Mostrar (sin filtro)</label>
               <select id="hp-limite" onchange="cargarHistorialPagos()">
@@ -1421,7 +1426,6 @@
             <table class="admin-table">
               <thead>
                 <tr>
-                  <th>Registrado</th>
                   <th>Cliente</th>
                   <th>Vendedor</th>
                   <th style="text-align: right;">Monto Bs.</th>
@@ -1429,13 +1433,13 @@
                   <th style="text-align: right;">Monto ($)</th>
                   <th>Referencia / Banco</th>
                   <th>Comprobante</th>
-                  <th>Fecha Pago</th>
+                  <th>Fechas</th>
                   <th>Estado</th>
                 </tr>
               </thead>
               <tbody id="tabla-pagos-historial-body">
                 <tr>
-                  <td colspan="10" style="text-align: center; color: var(--text-muted); padding: 1.5rem;">Cargando historial...</td>
+                  <td colspan="9" style="text-align: center; color: var(--text-muted); padding: 1.5rem;">Cargando historial...</td>
                 </tr>
               </tbody>
             </table>
@@ -4771,7 +4775,7 @@
     }
 
     function limpiarFiltroHistorialPagos() {
-      ["hp-desde", "hp-hasta", "hp-estado"].forEach(id => { const el = document.getElementById(id); if (el) el.value = ""; });
+      ["hp-desde", "hp-hasta", "hp-estado", "hp-vendedor"].forEach(id => { const el = document.getElementById(id); if (el) el.value = ""; });
       const campo = document.getElementById("hp-campo-fecha");
       if (campo) campo.value = "created_at";
       cargarHistorialPagos();
@@ -4782,11 +4786,31 @@
       cargarAjustes();
     }
 
+    // Llena la lista de vendedores del filtro del historial (una sola vez por sesión)
+    let _hpVendedoresCargados = false;
+    async function hpCargarVendedores() {
+      if (_hpVendedoresCargados) return;
+      const sel = document.getElementById("hp-vendedor");
+      if (!sel) return;
+      try {
+        const { data, error } = await _supabase.from("usuarios").select("usuario, nombre_completo");
+        if (error || !data) return;
+        const previo = sel.value;
+        const lista = data.filter(u => u.usuario).sort((a, b) => (a.nombre_completo || a.usuario).localeCompare(b.nombre_completo || b.usuario));
+        sel.innerHTML = `<option value="">Todos</option>` + lista.map(u => `<option value="${escapeHtml(u.usuario)}">${escapeHtml(u.nombre_completo || u.usuario)}</option>`).join("");
+        sel.value = previo;
+        _hpVendedoresCargados = true;
+      } catch (e) { /* si falla, el filtro queda en "Todos" */ }
+    }
+
     async function cargarHistorialPagos() {
       const tbody = document.getElementById("tabla-pagos-historial-body");
       if (!tbody) return;
 
+      await hpCargarVendedores();
       const f = leerFiltroHistorial("hp");
+      const vendedorSel = (document.getElementById("hp-vendedor") || {}).value || "";
+      if (vendedorSel) f.hay = true;
       const campoFecha = (document.getElementById("hp-campo-fecha") || {}).value || "created_at";
       const limiteSel = parseInt((document.getElementById("hp-limite") || {}).value, 10) || 20;
 
@@ -4797,6 +4821,7 @@
         if (f.desdeISO) c = c.gte(campoFecha, f.desdeISO);
         if (f.hastaISO) c = c.lt(campoFecha, f.hastaISO);
         if (f.estado) c = c.eq("estado", f.estado);
+        if (vendedorSel) c = c.eq("vendedor_usuario", vendedorSel);
         return c;
       };
 
@@ -4817,17 +4842,16 @@
       mostrarInfoFiltroHistorial("hp", f, pagos.length, limiteSel);
 
       if (error) {
-        tbody.innerHTML = `<tr><td colspan="10" style="text-align: center; color: #dc2626; padding: 1.5rem;">No se pudo cargar el historial: ${escapeHtml(error.message)}</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="9" style="text-align: center; color: #dc2626; padding: 1.5rem;">No se pudo cargar el historial: ${escapeHtml(error.message)}</td></tr>`;
         return;
       }
       if (!pagos || pagos.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="10" style="text-align: center; color: var(--text-muted); padding: 1.5rem;">Aún no hay pagos reportados.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="9" style="text-align: center; color: var(--text-muted); padding: 1.5rem;">Aún no hay pagos reportados.</td></tr>`;
         return;
       }
 
       tbody.innerHTML = pagos.map(p => `
         <tr>
-          <td>${p.created_at ? new Date(p.created_at).toLocaleDateString() : "-"}</td>
           <td><strong>${escapeHtml(p.nombre_cliente)}</strong><br><span style="font-size:0.75rem; color:var(--text-muted);">${escapeHtml(p.rif_cedula)}</span></td>
           <td>${escapeHtml(p.vendedor_usuario)}</td>
           <td style="text-align: right; font-weight: bold;">Bs. ${fmtVE(parseFloat(p.monto_bs || 0))}</td>
@@ -4836,7 +4860,10 @@
           <td style="text-align: center;">
             ${p.comprobante_url ? `<a href="${escapeHtml(p.comprobante_url)}" target="_blank" style="color:var(--accent-color); font-weight:bold; font-size:0.8rem;"><i class="fa-solid fa-file-arrow-down"></i> Ver</a>` : '-'}
           </td>
-          <td>${escapeHtml(p.fecha_pago)}</td>
+          <td style="white-space: nowrap; line-height: 1.5;">
+            <div><span style="color: var(--text-muted); font-size: 0.7rem;">Pago:</span> <strong>${escapeHtml(pvFmtDMA(p.fecha_pago))}</strong></div>
+            <div><span style="color: var(--text-muted); font-size: 0.7rem;">Reporte:</span> ${escapeHtml(pvFmtDMA(p.created_at))}</div>
+          </td>
           <td>${badgeEstado(p.estado)}${p.estado === "aprobado" && p.fecha_aprobacion ? `<br><span style="font-size:0.72rem; color:var(--text-muted);">Aprob.: ${new Date(p.fecha_aprobacion).toLocaleString()}</span>` : ""}${p.estado === "rechazado" && p.motivo_rechazo ? `<br><span style="font-size:0.72rem; color:#b91c1c;">Motivo: ${escapeHtml(p.motivo_rechazo)}</span>` : ""}</td>
         </tr>
       `).join("");
