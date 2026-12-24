@@ -4729,9 +4729,21 @@
         return;
       }
 
+      // Fecha del pago y fecha de reporte de cada PAGO (del pago reportado con la misma referencia)
+      const mapaPagos = {};
+      const refsPago = [...new Set(historial.filter(m => m.tipo_movimiento === "PAGO" && m.referencia_doc).map(m => String(m.referencia_doc).trim()))];
+      if (refsPago.length) {
+        try {
+          const { data: pg } = await _supabase.from("pagos_registrados")
+            .select("numero_referencia, fecha_pago, created_at")
+            .eq("rif_cedula", rifOriginal).eq("estado", "aprobado").in("numero_referencia", refsPago);
+          (pg || []).forEach(x => { mapaPagos[String(x.numero_referencia).trim()] = x; });
+        } catch (e) { /* si falla, el Kardex muestra la fecha de siempre */ }
+      }
+
       tbody.innerHTML = filaCliente + historial.map(m => `
         <tr>
-          <td style="white-space: nowrap;">${celdaFechaMovimiento(m)}</td>
+          <td style="white-space: nowrap;">${celdaFechaKardex(m, mapaPagos)}</td>
           <td><strong style="color: ${m.signo === '+' ? '#dc2626' : '#16a34a'}">${m.tipo_movimiento}</strong></td>
           <td><code>${m.referencia_doc}</code></td>
           <td style="text-align: right; font-weight: bold;">${m.signo} $${parseFloat(m.monto).toFixed(2)}</td> <td style="text-align: right; font-weight: bold;">$${parseFloat(m.saldo_resultante).toFixed(2)}</td>
@@ -8803,6 +8815,18 @@
     }
     // Celda de fecha de un movimiento: en las FACTURAS con fecha_emision muestra la emisión y debajo la fecha de carga;
     // en pagos, ajustes y facturas sin fecha_emision muestra solo la fecha de registro, como antes.
+    // Kardex: en los PAGOS muestra la fecha del pago y la fecha en que se reportó; el resto de movimientos queda igual
+    function celdaFechaKardex(m, mapaPagos) {
+      if (m.tipo_movimiento === "PAGO") {
+        const pg = (mapaPagos || {})[String(m.referencia_doc || "").trim()];
+        if (pg && pg.fecha_pago) {
+          return `<div><span style="color: var(--text-muted); font-size: 0.7rem;">Pago:</span> <strong>${escapeHtml(pvFmtDMA(pg.fecha_pago))}</strong></div>
+            <div><span style="color: var(--text-muted); font-size: 0.7rem;">Reporte:</span> ${escapeHtml(pvFmtDMA(pg.created_at))}</div>`;
+        }
+      }
+      return celdaFechaMovimiento(m);
+    }
+
     function celdaFechaMovimiento(m) {
       const carga = m.created_at ? ecFecha(m.created_at) : "-";
       const emis = m.tipo_movimiento === "FACTURA" ? fechaEmisionTxt(m.fecha_emision) : "";
